@@ -285,6 +285,45 @@
     audio.voices = [];
   }
 
+  /* ── 오디오 잠금 풀기 ─────────────────────────
+     휴대폰·인앱 브라우저(카카오톡·네이버 등)는 ‘누른 그 순간’(사용자 제스처 안)에
+     오디오를 한 번 울려 주어야 AudioContext 잠금이 풀립니다. resume()만 걸어 두고
+     나중에 소리를 예약하면 잠금이 그대로 남거나 시계(currentTime)가 0에서 멈춥니다.
+     그래서 클릭·터치 처리 안에서 동기적으로 resume() + 1샘플 무음 재생을 합니다. */
+  function unlockAudio(ctx) {
+    if (!ctx) return null;
+    /* 1) 제스처 안에서 resume() — 응답은 기다리지 않습니다(아래에서 시계를 확인) */
+    try { if (ctx.state !== 'running') ctx.resume(); } catch (e) {}
+    /* 2) 1샘플 무음 버퍼를 지금 바로 start() — 이 한 번이 모바일 오디오 잠금을 풉니다 */
+    try {
+      var buf = ctx.createBuffer(1, 1, ctx.sampleRate || 22050);
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);   /* master를 거치지 않아 소리는 나지 않습니다 */
+      if (src.start) src.start(0); else if (src.noteOn) src.noteOn(0);
+    } catch (e) {}
+    return ctx;
+  }
+
+  /* 오디오 시계가 실제로 흐르는지 확인하며 기다립니다.
+     휴대폰은 resume() 뒤에도 currentTime이 0에 멈춰 있는 경우가 있어,
+     그 상태로 소리를 예약하면 첫 화음이 한꺼번에 몰려 나거나 아무 소리도 나지 않습니다. */
+  function waitAudioReady(ctx, cb) {
+    var tries = 0;
+    var prev = -1;
+    var tick = function () {
+      if (!ctx) { cb(false); return; }
+      var now = ctx.currentTime;
+      var running = ctx.state === 'running';
+      if (running && now > 0 && now > prev) { cb(true); return; }
+      prev = now;
+      if (++tries > 40) { cb(false); return; }   /* 약 2초까지 기다림 */
+      try { if (!running) ctx.resume(); } catch (e) {}
+      setTimeout(tick, 50);
+    };
+    setTimeout(tick, 0);
+  }
+
   /* ── 반주 재생 ────────────────────────────── */
   var play = { active: false, pending: false, token: 0, events: [], keys: [], startAt: 0, idx: 0, timer: null, raf: null, lastKey: null, lastMidiSet: '' };
 
@@ -338,8 +377,10 @@
   function startPlayback() {
     var ctx = ensureAudio();
     if (!ctx) { setStatus('이 브라우저에서는 소리를 낼 수 없어요. 다른 브라우저로 열어 주세요.', 'warn'); return; }
+    /* 눌린 그 순간 동기적으로 잠금 해제 — 이 줄이 모바일에서 소리가 나게 하는 핵심입니다 */
+    unlockAudio(ctx);
     stopDemo();   /* 시범 음성과 겹치지 않게 */
-    if (play.active) return;
+    if (play.active) return;   /* 이미 재생 중이면 잠금 해제만 하고 끝 */
 
     play.active = true;
     play.pending = true;
@@ -354,25 +395,21 @@
     var kb = $('.key-now-box'); if (kb) kb.classList.add('playing');
     setStatus('소리를 준비하는 중…');
 
-    var begin = function () {
+    var begin = function (ready) {
       if (!play.active || !play.pending || token !== play.token) return;
       play.pending = false;
+      if (!ready) {
+        /* 2초가 지나도 시계가 흐르지 않으면 잠금이 덜 풀린 것입니다.
+           멈춘 채로 두지 않고, 한 번 더 눌러 달라고 분명히 알려 줍니다. */
+        stopPlayback(true);
+        setStatus('휴대폰이 소리를 막고 있어요. 화면의 ‘발성 반주 시작’을 한 번 더 눌러 주세요.', 'warn');
+        return;
+      }
       beginPlayback(ctx);
     };
 
-    if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
-      var pr = null;
-      try { pr = ctx.resume(); } catch (e) { pr = null; }
-      if (pr && typeof pr.then === 'function') {
-        pr.then(begin, begin);
-        /* resume 응답이 늦어도 0.45초 뒤에는 시작합니다(이중 시작은 pending 검사로 막힘) */
-        setTimeout(begin, 450);
-      } else {
-        setTimeout(begin, 60);
-      }
-    } else {
-      begin();
-    }
+    /* 이미 깨어 있는 컨텍스트면 곧바로, 아니면 시계가 흐를 때까지 기다립니다 */
+    waitAudioReady(ctx, begin);
   }
 
   function beginPlayback(ctx) {
@@ -380,7 +417,9 @@
     play.events = seq.events;
     play.keys = seq.keys;
     play.idx = 0;
-    play.startAt = ctx.currentTime + 0.12;
+    /* 시계가 0에 멈춰 있으면 예약이 몰리므로, 흐르는 시각(>0)일 때만 그 위에 얹습니다 */
+    var now = ctx.currentTime;
+    play.startAt = (isFinite(now) && now > 0 ? now : 0) + 0.15;
     play.lastKey = null;
     play.lastMidiSet = '';
 
@@ -853,8 +892,8 @@
   $('#targetMinus').addEventListener('click', function () { setTarget(state.target - 1); });
   $('#targetPlus').addEventListener('click', function () { setTarget(state.target + 1); });
   $('#targetPlay').addEventListener('click', function () {
+    unlockAudio(ensureAudio());   /* 누른 순간 잠금 해제 */
     playPiano(state.target, audio.ctx ? audio.ctx.currentTime + 0.05 : 0, 1.3, 0.9);
-    if (audio.ctx && audio.ctx.state === 'suspended') audio.ctx.resume();
     markPractice('pitch');
   });
 
@@ -865,6 +904,20 @@
     } else {
       startPlayback();
     }
+  });
+
+  /* 휴대폰·인앱 브라우저 대비: 손가락이 닿는 순간(click보다 먼저) 오디오 잠금을 풀어 둡니다.
+     click이 합성되어 제스처로 인정되지 않는 브라우저에서도 소리가 나도록. */
+  ['#playBtn', '#demoFemale', '#demoMale'].forEach(function (sel) {
+    var el = $(sel);
+    if (!el) return;
+    ['pointerdown', 'touchstart'].forEach(function (type) {
+      el.addEventListener(type, function () { unlockAudio(ensureAudio()); }, { passive: true });
+    });
+  });
+  /* 앱을 열고 처음 화면을 만지는 순간에도 한 번 깨워 둡니다(반주 버튼까지 기다리지 않도록) */
+  ['pointerdown', 'touchstart'].forEach(function (type) {
+    document.addEventListener(type, function () { unlockAudio(ensureAudio()); }, { passive: true, once: true });
   });
 
   /* 연습 화면 ↔ 연습 설정 전환 */

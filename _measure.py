@@ -1,3 +1,4 @@
+import os
 from playwright.sync_api import sync_playwright
 BASE = "http://127.0.0.1:8811/index.html"
 CHROME = "/workspace/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell"
@@ -28,6 +29,8 @@ with sync_playwright() as p:
         if scale != 1.0:
             pg.add_style_tag(content="html{font-size:125% !important}")
         pg.wait_for_timeout(300)
+        pg.click("#coverStart")
+        pg.wait_for_timeout(650)
         d = pg.evaluate(JS)
         ok = d["scrollY"] == 0 and all((not i.get("hidden")) and i["bottom"] <= d["vh"] + 1 for i in d["items"] if i["s"] in ('#setupSummary', '.key-now-box', '#playBtn', '#piano', '#demoFemale', '#demoMale'))
         print(f"--- {w}x{h} @{scale} ok={ok} docH={d['docH']}")

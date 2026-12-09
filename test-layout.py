@@ -66,6 +66,20 @@ FIRST_JS = r"""
 }
 """
 
+COVER_JS = r"""
+() => {
+  const sels = ['#coverScreen .cover-eyebrow', '#coverScreen .cover-art', '#coverScreen .cover-title',
+                '#coverScreen .cover-sub', '#coverStart', '#coverScreen .cover-links', '#coverScreen .cover-foot'];
+  const vh = window.innerHeight, vw = document.documentElement.clientWidth;
+  return { vh, vw, items: sels.map(s => {
+    const el = document.querySelector(s);
+    if (!el) return { s, missing: true };
+    const r = el.getBoundingClientRect();
+    return { s, top: Math.round(r.top), bottom: Math.round(r.bottom), right: Math.round(r.right), visible: r.width > 0 };
+  }) };
+}
+"""
+
 SEQ_JS = r"""
 () => {
   const ev = window.__vp.play.events || [];
@@ -139,6 +153,26 @@ def run():
                     page.add_style_tag(content="html{font-size:125% !important}")
                     page.wait_for_timeout(150)
                 page.wait_for_timeout(250)
+
+                # 0. 표지 화면 — 첫 화면에 모두 보이고 스크롤이 없어야 함
+                cv = page.evaluate(COVER_JS)
+                for it in cv["items"]:
+                    if it.get("missing") or not it["visible"]:
+                        fails.append(f"{tag} cover missing {it['s']}")
+                    elif it["bottom"] > cv["vh"] + 1 or it["right"] > cv["vw"] + 1 or it["top"] < -1:
+                        fails.append(f"{tag} cover below fold {it['s']} ({it['bottom']}>{cv['vh']})")
+                if not page.evaluate("() => document.body.classList.contains('cover-open')"):
+                    fails.append(f"{tag} cover not open")
+                if not check(page, f"{tag} cover", results): fails.append(f"{tag} cover")
+                page.screenshot(path=f"{OUT}/{tag}-0-cover.png")
+
+                # ‘연습 시작하기’ → 표지 닫히고 본 연습 화면
+                page.click("#coverStart")
+                page.wait_for_timeout(650)
+                if not page.evaluate("() => document.querySelector('#coverScreen').hidden"):
+                    fails.append(f"{tag} cover did not close")
+                if page.evaluate("() => document.body.classList.contains('cover-open')"):
+                    fails.append(f"{tag} cover-open not cleared")
 
                 # 1. 발성 반주 — 첫 화면(연습 화면) 검수
                 if not check(page, f"{tag} sing", results): fails.append(f"{tag} sing")
@@ -421,6 +455,15 @@ def run():
                 page.wait_for_timeout(250)
                 page.screenshot(path=f"{OUT}/{tag}-12-guide-vocal.png")
 
+                # 🏠 표지로 돌아가기 (본문에서 누르면 표지가 다시 열린다)
+                page.click("#homeBtn")
+                page.wait_for_timeout(500)
+                if page.evaluate("() => document.querySelector('#coverScreen').hidden"):
+                    fails.append(f"{tag} home did not show cover")
+                if not page.evaluate("() => document.body.classList.contains('cover-open')"):
+                    fails.append(f"{tag} home did not lock scroll")
+                page.screenshot(path=f"{OUT}/{tag}-13-cover-again.png")
+
                 # 상태 저장 확인
                 page.reload(wait_until="networkidle")
                 page.wait_for_timeout(300)
@@ -436,6 +479,10 @@ def run():
         page = ctx.new_page(); attach(page, "1100px")
         page.goto(BASE, wait_until="networkidle")
         page.wait_for_timeout(200)
+        check(page, "1100px cover", results)
+        page.screenshot(path=f"{OUT}/desktop-cover.png")
+        page.click("#coverStart")
+        page.wait_for_timeout(600)
         check(page, "1100px", results)
         page.screenshot(path=f"{OUT}/desktop-guide.png")
         page.click("#tab-guide"); page.wait_for_timeout(300)

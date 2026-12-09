@@ -6,34 +6,111 @@
 <meta name="color-scheme" content="light">
 <title>성악 발성 연습</title>
 <meta name="description" content="성부에 맞춘 피아노 발성 반주, 실시간 음정 확인, 복식호흡·녹음, 그림으로 배우는 발성 도감까지 한 화면에서.">
-<meta name="theme-color" content="#f8f4ec">
+<meta name="theme-color" content="#fdf6fc">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="성악 발성 연습">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body class="tab-sing">
+<body class="tab-sing cover-open">
+
+<!-- ══════════════ 표지 화면 ══════════════ -->
+<div class="cover" id="coverScreen" role="dialog" aria-label="성악 발성 연습 시작 화면">
+  <div class="cover-inner">
+    <p class="cover-eyebrow">매일 10분 · 목소리 깨우기</p>
+
+    <div class="cover-art" aria-hidden="true">
+      <svg viewBox="0 0 280 240" width="100%" height="100%">
+        <ellipse cx="140" cy="126" rx="122" ry="112" fill="#f1e8ff"/>
+        <ellipse cx="140" cy="126" rx="99" ry="90" fill="#fbf7ff"/>
+
+        <g class="cv-note1" fill="#8b64e8">
+          <circle cx="44" cy="74" r="7"/>
+          <rect x="49" y="46" width="3.4" height="28" rx="1.7"/>
+          <path d="M49 46c8 3 13 7 13 14-4-4-8-6-13-6z"/>
+        </g>
+        <g class="cv-note2" fill="#ef5b83">
+          <circle cx="234" cy="74" r="6.2"/>
+          <circle cx="254" cy="68" r="6.2"/>
+          <rect x="238.5" y="48" width="3.2" height="26" rx="1.6"/>
+          <rect x="258.5" y="42" width="3.2" height="26" rx="1.6"/>
+          <path d="M238.5 48h23.2v7h-23.2z"/>
+        </g>
+        <g class="cv-note3" fill="#f2a71b">
+          <circle cx="62" cy="172" r="5.4"/>
+          <rect x="66" y="150" width="2.8" height="22" rx="1.4"/>
+        </g>
+
+        <path class="cv-star1" d="M206 52l2.6 7 7 2.6-7 2.6-2.6 7-2.6-7-7-2.6 7-2.6z" fill="#f2a71b"/>
+        <path class="cv-star2" d="M84 112l2 5.4 5.4 2-5.4 2-2 5.4-2-5.4-5.4-2 5.4-2z" fill="#c9a6ff"/>
+        <path class="cv-star3" d="M188 186l1.8 4.8 4.8 1.8-4.8 1.8-1.8 4.8-1.8-4.8-4.8-1.8 4.8-1.8z" fill="#ff9db4"/>
+
+        <ellipse cx="140" cy="216" rx="66" ry="9" fill="#e4d6fb"/>
+
+        <g class="cv-singer">
+          <path d="M92 216c0-30 20-50 48-50s48 20 48 50z" fill="#ff8fae"/>
+          <path d="M108 176c10 8 21 12 32 12s22-4 32-12l6 13c-12 9-25 13-38 13s-26-4-38-13z" fill="#8b6ee0"/>
+          <path d="M98 192c-13-4-21-14-20-26" fill="none" stroke="#ff8fae" stroke-width="13" stroke-linecap="round"/>
+          <circle cx="76" cy="163" r="8.5" fill="#ffd9c9"/>
+          <rect x="126" y="148" width="28" height="24" rx="9" fill="#ffd0bd"/>
+          <circle cx="95" cy="118" r="8" fill="#ffd0bd"/>
+          <circle cx="185" cy="118" r="8" fill="#ffd0bd"/>
+          <circle cx="140" cy="116" r="46" fill="#ffdccb"/>
+          <path d="M94 110c0-30 20-50 46-50s46 20 46 50c-6-8-12-13-20-15-8 5-18 7-26 7s-18-2-26-7c-8 2-14 7-20 15z" fill="#4b3559"/>
+          <path d="M140 61c-6-8-2-14 6-17 2 8 6 12 12 13-6 4-12 5-18 4z" fill="#4b3559"/>
+          <path d="M113 114q9-10 18 0" fill="none" stroke="#4b3559" stroke-width="4.4" stroke-linecap="round"/>
+          <path d="M149 114q9-10 18 0" fill="none" stroke="#4b3559" stroke-width="4.4" stroke-linecap="round"/>
+          <ellipse cx="109" cy="131" rx="9" ry="5.5" fill="#ff9db4" opacity=".55"/>
+          <ellipse cx="171" cy="131" rx="9" ry="5.5" fill="#ff9db4" opacity=".55"/>
+          <ellipse cx="140" cy="141" rx="10" ry="12.5" fill="#a83356"/>
+          <ellipse cx="140" cy="147" rx="5.5" ry="4.4" fill="#ff8fa6"/>
+          <g fill="none" stroke="#ef5b83" stroke-linecap="round" opacity=".8">
+            <path d="M194 124q9 12 0 24" stroke-width="3.4"/>
+            <path d="M204 116q15 20 0 40" stroke-width="3.4" opacity=".7"/>
+            <path d="M214 108q21 28 0 56" stroke-width="3.2" opacity=".4"/>
+          </g>
+        </g>
+      </svg>
+    </div>
+
+    <h1 class="cover-title"><span class="ct-emoji" aria-hidden="true">🎤</span> 성악<br><em>발성 연습</em></h1>
+    <p class="cover-sub">피아노 발성 반주 · 실시간 음정 확인<br>복식호흡과 녹음까지 한 화면에</p>
+
+    <button class="cover-start" id="coverStart"><span aria-hidden="true">🎵</span> 연습 시작하기</button>
+    <div class="cover-links">
+      <button data-go="pitch"><span aria-hidden="true">🎯</span> 음정 확인</button>
+      <button data-go="breath"><span aria-hidden="true">🫁</span> 호흡·녹음</button>
+    </div>
+    <p class="cover-foot">로그인 없이 · 모든 소리는 이 기기 안에서만</p>
+  </div>
+</div>
+
 <div class="wrap">
 
   <header class="top">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 48 48" width="100%" height="100%">
-          <circle cx="24" cy="25" r="18" fill="#f3dfc8"/>
-          <path d="M17 15c1-3 5-3 6 0v13c0 4-6 5-7 1-1-3 1-5 4-5" fill="#b4472e" opacity=".9"/>
-          <path d="M23 15l9-3v4l-9 3z" fill="#b4472e" opacity=".9"/>
-          <circle cx="33" cy="12" r="2.2" fill="#c08a34"/>
-          <circle cx="12" cy="10" r="1.6" fill="#c08a34"/>
+          <circle cx="24" cy="24" r="22.5" fill="#f3ebff"/>
+          <path d="M11 43c0-8 6-13 13-13s13 5 13 13z" fill="#ff8fae"/>
+          <path d="M17 31c2.6 2 4.7 3 7 3s4.4-1 7-3l2 4c-3 2.4-6 3.4-9 3.4s-6-1-9-3.4z" fill="#8b6ee0"/>
+          <circle cx="24" cy="21" r="12.5" fill="#ffdccb"/>
+          <path d="M11.5 19c0-8 5.6-13.5 12.5-13.5S36.5 11 36.5 19c-2-2.6-4-4-6-4.6-2 1.6-4.2 2.2-6.5 2.2s-4.5-.6-6.5-2.2c-2 .6-4 2-6 4.6z" fill="#4b3559"/>
+          <path d="M18 20.5q3-3.4 6 0" fill="none" stroke="#4b3559" stroke-width="2" stroke-linecap="round"/>
+          <path d="M24 20.5q3-3.4 6 0" fill="none" stroke="#4b3559" stroke-width="2" stroke-linecap="round"/>
+          <ellipse cx="24" cy="27" rx="3.4" ry="4" fill="#a83356"/>
+          <ellipse cx="16.5" cy="24.5" rx="2.6" ry="1.6" fill="#ff9db4" opacity=".6"/>
+          <ellipse cx="31.5" cy="24.5" rx="2.6" ry="1.6" fill="#ff9db4" opacity=".6"/>
         </svg>
       </span>
       <div class="brand-text">
         <p class="eyebrow">매일 10분, 목소리 깨우기</p>
-        <h1>성악 발성 연습</h1>
+        <p class="app-title">성악 발성 연습</p>
       </div>
     </div>
-    <p class="lede">성부를 고르고 피아노에 맞춰 발성해 보세요. 마이크로 음정을 확인하고, 호흡과 녹음까지 이 한 화면에서 할 수 있습니다.</p>
+    <button class="home-btn" id="homeBtn" aria-label="표지 화면으로 돌아가기"><span aria-hidden="true">🏠</span></button>
   </header>
 
   <nav class="tabs" role="tablist" aria-label="연습 종류">
@@ -61,20 +138,56 @@
 
         <div class="practice-bar">
           <p class="practice-sum" id="setupSummary">
-            <b id="sumMain">소프라노 · 5음 음계 · 80 BPM</b>
-            <span id="sumSub">C4~A5 · 한 번 재생 · 예비 화음</span>
+            <b id="sumMain">소프라노 · 5음 음계</b>
+            <span id="sumSub">80 BPM · C4~A5 · 한 번</span>
           </p>
-          <button class="setup-open" id="openSetup" aria-controls="singSetup" aria-expanded="false">
-            <span aria-hidden="true">⚙️</span> 설정
+          <button class="setup-open" id="openSetup" aria-controls="singSetup" aria-expanded="false" aria-label="연습 설정 열기">
+            <span aria-hidden="true">⚙️</span><span class="so-txt">설정</span>
           </button>
         </div>
 
-        <div class="key-now-box">
-          <span class="key-now-label">지금 키</span>
-          <strong class="key-now" id="keyNow">C4</strong>
+        <div class="key-now-box fc-idle" id="keyNowBox">
+          <canvas class="key-wave" id="keyWave" aria-hidden="true"></canvas>
+          <div class="key-now-main">
+            <span class="key-now-label">지금 키</span>
+            <strong class="key-now" id="keyNow">C4</strong>
+          </div>
           <span class="pre-badge" aria-hidden="true">예비 화음 · 준비</span>
           <span class="key-prog" id="keyProg"></span>
-          <span class="eq" id="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span class="sing-face" id="singFace" aria-hidden="true">
+            <svg viewBox="0 0 48 48">
+              <circle cx="24" cy="24" r="22.5" fill="#ffffff" stroke="#efe4ff" stroke-width="1.4"/>
+              <g class="fc-idle" fill="none" stroke="#4b3559" stroke-width="2.6" stroke-linecap="round">
+                <circle cx="18" cy="22" r="2.2" fill="#4b3559" stroke="none"/>
+                <circle cx="30" cy="22" r="2.2" fill="#4b3559" stroke="none"/>
+                <path d="M18 29q6 5.4 12 0"/>
+              </g>
+              <g class="fc-pre">
+                <circle cx="18" cy="21.5" r="2.6" fill="#4b3559"/>
+                <circle cx="30" cy="21.5" r="2.6" fill="#4b3559"/>
+                <ellipse cx="24" cy="30.5" rx="3.6" ry="4.4" fill="#a83356"/>
+                <ellipse cx="13" cy="27" rx="3" ry="1.8" fill="#ff9db4" opacity=".6"/>
+                <ellipse cx="35" cy="27" rx="3" ry="1.8" fill="#ff9db4" opacity=".6"/>
+              </g>
+              <g class="fc-play">
+                <path d="M14.5 22q3.8-5 7.6 0" fill="none" stroke="#4b3559" stroke-width="2.6" stroke-linecap="round"/>
+                <path d="M25.9 22q3.8-5 7.6 0" fill="none" stroke="#4b3559" stroke-width="2.6" stroke-linecap="round"/>
+                <ellipse cx="24" cy="31" rx="5.2" ry="6" fill="#a83356"/>
+                <ellipse cx="24" cy="33.4" rx="2.8" ry="2.2" fill="#ff8fa6"/>
+                <ellipse cx="12" cy="27" rx="3.2" ry="2" fill="#ff9db4" opacity=".6"/>
+                <ellipse cx="36" cy="27" rx="3.2" ry="2" fill="#ff9db4" opacity=".6"/>
+              </g>
+              <g class="fc-demo">
+                <path d="M11 24a13 13 0 0 1 26 0" fill="none" stroke="#7c5cd6" stroke-width="3" stroke-linecap="round"/>
+                <rect x="8.5" y="23" width="5" height="9" rx="2.5" fill="#7c5cd6"/>
+                <rect x="34.5" y="23" width="5" height="9" rx="2.5" fill="#7c5cd6"/>
+                <circle cx="18" cy="28" r="1.9" fill="#4b3559"/>
+                <circle cx="30" cy="28" r="1.9" fill="#4b3559"/>
+                <path d="M20 33q4 3.4 8 0" fill="none" stroke="#4b3559" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M38 8q5-2 6 3" fill="none" stroke="#f2a71b" stroke-width="2" stroke-linecap="round"/>
+              </g>
+            </svg>
+          </span>
         </div>
 
         <button class="play-btn" id="playBtn" aria-pressed="false">
@@ -126,11 +239,11 @@
 
         <div class="setup-head">
           <h2 class="setup-h" tabindex="-1"><span aria-hidden="true">⚙️</span> 연습 설정</h2>
-          <button class="setup-done" id="openPracticeTop">🎹 바로 연습하기</button>
+          <button class="setup-done" id="openPracticeTop">▶ 바로 연습하기</button>
         </div>
 
         <div class="card">
-          <h2 class="card-h"><span class="num">1</span>성부를 고르세요</h2>
+          <h2 class="card-h"><span class="ic" aria-hidden="true">🎼</span>성부를 고르세요</h2>
           <div class="voice-grid" role="group" aria-label="성부 선택">
             <button class="voice is-on" data-voice="soprano" aria-pressed="true">
               <span class="v-name">소프라노</span><span class="v-range">C4 – A5</span>
@@ -149,7 +262,7 @@
         </div>
 
         <div class="card">
-          <h2 class="card-h"><span class="num">2</span>시작음과 최고음</h2>
+          <h2 class="card-h"><span class="ic" aria-hidden="true">🎹</span>시작음과 최고음</h2>
           <div class="step-row">
             <span class="step-label">시작음</span>
             <div class="stepper">
@@ -172,7 +285,7 @@
         </div>
 
         <div class="card">
-          <h2 class="card-h"><span class="num">3</span>발성 패턴</h2>
+          <h2 class="card-h"><span class="ic" aria-hidden="true">🌈</span>발성 패턴</h2>
           <div class="pattern-grid" role="group" aria-label="발성 패턴 선택">
             <button class="pattern is-on" data-pattern="scale" aria-pressed="true">
               <span class="p-ico" aria-hidden="true">
@@ -203,7 +316,7 @@
         </div>
 
         <div class="card">
-          <h2 class="card-h"><span class="num">4</span>진행·빠르기·소리</h2>
+          <h2 class="card-h"><span class="ic" aria-hidden="true">⚡</span>진행·빠르기·소리</h2>
 
           <p class="field-label">진행</p>
           <div class="seg" role="group" aria-label="진행 방법">
@@ -231,7 +344,7 @@
           </label>
         </div>
 
-        <button class="setup-done setup-done-wide" id="openPracticeBottom">🎹 바로 연습하기</button>
+        <button class="setup-done setup-done-wide" id="openPracticeBottom">▶ 바로 연습하기</button>
         <p class="hint setup-note">설정을 바꾸면 ‘지금 키’와 아래 요약이 바로 바뀝니다. 연습 화면으로 돌아가 ▶ 발성 반주 시작을 누르세요.</p>
       </div>
     </section>
@@ -240,7 +353,7 @@
     <section class="panel" id="panel-pitch" role="tabpanel" aria-labelledby="tab-pitch" tabindex="0" hidden>
 
       <div class="card">
-        <h2 class="card-h"><span class="num">1</span>마이크를 켜세요</h2>
+        <h2 class="card-h"><span class="ic" aria-hidden="true">🎤</span>마이크를 켜세요</h2>
         <button class="big-btn off" id="micBtn" aria-pressed="false">
           <span id="micIco" aria-hidden="true">🎤</span><span id="micLabel">마이크 켜기</span>
         </button>
@@ -250,7 +363,7 @@
       </div>
 
       <div class="card">
-        <h2 class="card-h"><span class="num">2</span>목표음</h2>
+        <h2 class="card-h"><span class="ic" aria-hidden="true">🎯</span>목표음</h2>
         <div class="target-row">
           <button class="sbtn" id="targetMinus" aria-label="목표음 반음 내리기">−</button>
           <div class="target-show">
@@ -271,7 +384,7 @@
       </div>
 
       <div class="card pitch-card" id="pitchCard">
-        <h2 class="card-h"><span class="num">3</span>지금 내는 음</h2>
+        <h2 class="card-h"><span class="ic" aria-hidden="true">👂</span>지금 내는 음</h2>
         <div class="pitch-face" id="pitchFace" aria-hidden="true">
           <svg viewBox="0 0 64 64" width="64" height="64">
             <circle cx="32" cy="32" r="28" fill="#f7e6d4" stroke="#e2c6ac"/>
@@ -300,8 +413,15 @@
           </div>
         </div>
         <p class="pitch-msg" id="pitchMsg" aria-live="polite">마이크를 켜고 목표음으로 소리 내 보세요.</p>
+
+        <div class="trace-box" id="pitchTraceBox">
+          <canvas class="trace" id="pitchTrace" aria-hidden="true"></canvas>
+          <span class="trace-hint" id="pitchTraceHint">소리를 길게 내면 음정 흔들림이<br>여기에 그려져요</span>
+        </div>
+
         <div class="level" aria-hidden="true"><div class="level-bar" id="levelBar"></div></div>
         <div class="burst" id="burst" aria-hidden="true"></div>
+        <div class="ring-burst" id="ringBurst" aria-hidden="true"></div>
       </div>
     </section>
 
@@ -309,12 +429,19 @@
     <section class="panel" id="panel-breath" role="tabpanel" aria-labelledby="tab-breath" tabindex="0" hidden>
 
       <div class="card breath-card">
-        <h2 class="card-h"><span class="num">1</span>복식호흡 · 롱톤</h2>
+        <h2 class="card-h"><span class="ic" aria-hidden="true">🫁</span>복식호흡 · 롱톤</h2>
         <p class="hint">들이마시기 4초 → 멈춤 2초 → 내쉬기에서 정한 초만큼. 배에 손을 얹고 어깨가 올라가지 않게 하세요.</p>
 
         <div class="breath-stage">
           <div class="ring-wrap">
             <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+              <defs>
+                <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#a98bff"/>
+                  <stop offset=".52" stop-color="#f2739b"/>
+                  <stop offset="1" stop-color="#ffb26b"/>
+                </linearGradient>
+              </defs>
               <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
               <circle class="ring-fg" id="breathRing" cx="60" cy="60" r="52"></circle>
             </svg>
@@ -365,7 +492,7 @@
       </div>
 
       <div class="card">
-        <h2 class="card-h"><span class="num">2</span>내 발성 녹음</h2>
+        <h2 class="card-h"><span class="ic" aria-hidden="true">🎙️</span>내 발성 녹음</h2>
         <p class="hint">녹음은 이 기기 안에서만 처리되며 서버로 보내지 않습니다. 화면을 닫으면 목록이 비워집니다.</p>
         <button class="big-btn rec-btn" id="recBtn" aria-pressed="false">
           <span class="rec-dot" aria-hidden="true"></span><span id="recLabel">녹음 시작</span>
@@ -376,7 +503,7 @@
       </div>
 
       <div class="card">
-        <h2 class="card-h"><span class="num">3</span>오늘의 연습 기록</h2>
+        <h2 class="card-h"><span class="ic" aria-hidden="true">📅</span>오늘의 연습 기록</h2>
         <p class="hint" id="todayLabel">오늘</p>
         <ul class="check-list" id="practiceList">
           <li><label class="check-row"><input type="checkbox" data-item="sing"><span class="box" aria-hidden="true"></span><span class="check-txt">발성 반주로 연습했어요</span></label></li>
@@ -395,16 +522,16 @@
       <div class="card intro-card">
         <div class="intro-fig" aria-hidden="true">
           <svg viewBox="0 0 90 90" width="100%" height="100%">
-            <circle cx="45" cy="45" r="40" fill="#f3e3cc"/>
-            <path d="M22 62c4-10 12-15 23-15s19 5 23 15z" fill="#c08a34" opacity=".35"/>
-            <circle cx="45" cy="34" r="17" fill="#f2cba9" stroke="#dcb28e" stroke-width="1.6"/>
-            <path d="M31 27c3-8 11-11 18-9 6 2 9 6 9 12-6-4-14-4-27-3z" fill="#7a5b43"/>
-            <circle cx="39" cy="34" r="2.3" fill="#3a332c"/><circle cx="51" cy="34" r="2.3" fill="#3a332c"/>
-            <ellipse cx="45" cy="43" rx="4.5" ry="3.5" fill="#b4472e"/>
-            <path d="M12 18l4 4M78 18l-4 4M45 6v5" stroke="#c08a34" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="45" cy="45" r="40" fill="#f3ebff"/>
+            <path d="M22 62c4-10 12-15 23-15s19 5 23 15z" fill="#ef5b83" opacity=".28"/>
+            <circle cx="45" cy="34" r="17" fill="#ffdccb" stroke="#f0b9a4" stroke-width="1.6"/>
+            <path d="M31 28c3-8 11-11 18-9 6 2 9 6 9 12-6-4-14-4-27-3z" fill="#4b3559"/>
+            <circle cx="39" cy="34" r="2.3" fill="#4b3559"/><circle cx="51" cy="34" r="2.3" fill="#4b3559"/>
+            <ellipse cx="45" cy="43" rx="4.5" ry="4.6" fill="#a83356"/>
+            <path d="M12 18l4 4M78 18l-4 4M45 6v5" stroke="#f2a71b" stroke-width="2" stroke-linecap="round"/>
           </svg>
         </div>
-        <h2 class="card-h"><span class="num">📖</span>그림으로 배우는 발성</h2>
+        <h2 class="card-h"><span class="ic" aria-hidden="true">📖</span>그림으로 배우는 발성</h2>
         <p class="hint">소리가 어디서 나고, 숨이 어떻게 들어오는지 그림으로 먼저 익혀 두면 연습이 훨씬 쉬워집니다. 아래 목차를 눌러 바로 볼 수 있어요.</p>
         <div class="toc" role="navigation" aria-label="도감 목차">
           <a href="#g-vocal" class="toc-chip">성대</a>
@@ -417,7 +544,7 @@
       </div>
 
       <div class="card" id="g-vocal">
-        <h2 class="card-h"><span class="num">1</span>성대는 이렇게 움직여요</h2>
+        <h2 class="card-h"><span class="ic" aria-hidden="true">🎶</span>성대는 이렇게 움직여요</h2>
         <div class="fig-row three">
           <figure class="fig">
             <svg viewBox="0 0 120 100" role="img" aria-label="숨 쉴 때 열린 성대">
@@ -459,7 +586,7 @@
       </div>
 
       <div class="card" id="g-breath">
-        <h2 class="card-h"><span class="num">2</span>복식호흡과 횡격막</h2>
+        <h2 class="card-h"><span class="ic" aria-hidden="true">🫁</span>복식호흡과 횡격막</h2>
         <div class="fig-row two">
           <figure class="fig">
             <svg viewBox="0 0 130 160" role="img" aria-label="들이마실 때 횡격막이 내려가고 배가 퍼지는 모습">
@@ -498,7 +625,7 @@
       </div>
 
       <div class="card" id="g-reso">
-        <h2 class="card-h"><span class="num">3</span>공명강 — 어디가 울리나요</h2>
+        <h2 class="card-h"><span class="ic" aria-hidden="true">✨</span>공명강 — 어디가 울리나요</h2>
         <div class="reso-wrap">
           <svg class="reso-fig" viewBox="0 0 150 172" role="img" aria-label="가슴, 마스크, 머리 세 곳의 공명 위치를 번호로 표시한 그림">
             <path d="M16 172q14-28 56-28t58 28z" fill="#e9ddcb"/>
@@ -531,7 +658,7 @@
       </div>
 
       <div class="card" id="g-posture">
-        <h2 class="card-h"><span class="num">4</span>바른 자세와 입 모양</h2>
+        <h2 class="card-h"><span class="ic" aria-hidden="true">🧍</span>바른 자세와 입 모양</h2>
         <div class="fig-row two">
           <figure class="fig">
             <svg viewBox="0 0 120 132" role="img" aria-label="바른 자세와 거북목 자세 비교">
@@ -586,7 +713,7 @@
       </div>
 
       <div class="card" id="g-warm">
-        <h2 class="card-h"><span class="num">5</span>시니어·아마추어 3분 워밍업</h2>
+        <h2 class="card-h"><span class="ic" aria-hidden="true">☀️</span>시니어·아마추어 3분 워밍업</h2>
         <p class="hint">노래 전에 목을 ‘데우는’ 순서입니다. 하나에 30초~1분, 숨이 차면 쉬어 가며 하세요.</p>
         <ol class="warm-list">
           <li>
@@ -616,7 +743,7 @@
       </div>
 
       <div class="card" id="g-routine">
-        <h2 class="card-h"><span class="num">6</span>매일 10분 루틴</h2>
+        <h2 class="card-h"><span class="ic" aria-hidden="true">⏰</span>매일 10분 루틴</h2>
         <div class="routine">
           <div class="r-step"><span class="r-time">3분</span><b>워밍업</b><p>스트레칭 → 한숨 → 립트릴</p></div>
           <div class="r-step"><span class="r-time">4분</span><b>발성 반주</b><p>5음 음계 · 반음씩 오르내리기</p></div>
@@ -646,6 +773,6 @@
   </footer>
 </div>
 
-<script src="app.js?v=20261209"></script>
+<script src="app.js?v=20261209b"></script>
 </body>
 </html>

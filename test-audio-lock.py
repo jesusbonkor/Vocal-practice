@@ -4,9 +4,10 @@
 휴대폰·인앱 브라우저는 '누른 그 순간'에 오디오 노드를 한 번 울려야 AudioContext
 잠금이 풀린다. 이 검사는 그 조건을 흉내 낸 잠금 컨텍스트로 다음을 확인한다.
 
-  A. 잠금 컨텍스트(아이폰·웹뷰 흉내): ▶ 발성 반주 시작을 누르면
+  A. 잠금 컨텍스트(아이폰·웹뷰 흉내): 표지의 ‘연습 시작하기’를 누른 그 순간
      - 클릭 처리 안에서(동기적으로) 1샘플 무음 start()가 일어나고
-     - 곧바로 ctx.state=running, currentTime>0, 소리(RMS)·예비 화음이 나온다
+     - 곧바로 ctx.state=running, currentTime>0 으로 깨어나며
+     - 이어서 ▶ 발성 반주 시작을 누르면 소리(RMS)·예비 화음이 난다
   B. 실제 크로미움 + 휴대폰(touch) 흉내: 첫 탭에 소리가 나고 재생이 진행된다
   C. 멈춤 → 다시 시작이 반복해도 소리가 난다 (잠금 재발 없음)
   D. 화면 아무 곳이나 처음 만져도 오디오가 미리 깨어난다
@@ -167,8 +168,15 @@ def ok(cond, msg):
     return cond
 
 
+def open_cover(page):
+    """표지의 ‘연습 시작하기’를 눌러 본문으로 (실제 사용자가 하는 그대로)."""
+    page.wait_for_timeout(250)
+    page.tap("#coverStart")
+    page.wait_for_timeout(520)
+
+
 def section_a(p, browser):
-    print("== A. 잠금 흉내(아이폰·웹뷰): 첫 터치에 소리 ==")
+    print("== A. 잠금 흉내(아이폰·웹뷰): 표지 첫 터치에 잠금 해제 ==")
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2,
                               has_touch=True, is_mobile=True, locale="ko-KR")
     ctx.add_init_script(LOCK_SHIM)
@@ -178,7 +186,18 @@ def section_a(p, browser):
     page.wait_for_timeout(250)
     ok(page.evaluate("() => !!window.__lock"), "A 잠금 흉내가 설치되지 않음")
 
-    # 클릭 직후(제스처 처리 안에서) 무음 start()가 있었는지 = 동기 잠금 해제
+    # 표지의 ‘연습 시작하기’ — 클릭 처리 안에서 동기 잠금 해제
+    page.tap("#coverStart")
+    sync = page.evaluate("() => ({silent: window.__lock.silentStarts, unlocked: window.__lock.unlocked})")
+    print(f"   표지 탭 직후: 무음 start()={sync['silent']} unlocked={sync['unlocked']}")
+    ok(sync["silent"] >= 1, "A 표지 클릭 처리 안에서 1샘플 무음 start()가 없음(동기 잠금 해제 실패)")
+    ok(sync["unlocked"], "A 표지 탭 직후에도 잠금이 안 풀림")
+    ok(page.evaluate("() => window.__vp.audio.ctx.state") == "running", "A 표지 탭 직후 ctx.state가 running이 아님")
+    ok(page.evaluate("() => window.__vp.audio.ctx.currentTime") > 0, "A 표지 탭 직후 currentTime이 0에 멈춰 있음")
+    page.wait_for_timeout(500)
+    ok(page.evaluate("() => document.querySelector('#coverScreen').hidden"), "A 표지가 닫히지 않음")
+
+    # 이어서 반주 시작 — 첫 터치에 소리
     page.tap("#playBtn")
     sync = page.evaluate("() => ({silent: window.__lock.silentStarts, unlocked: window.__lock.unlocked, rms: -2})")
     print(f"   탭 직후: 무음 start()={sync['silent']} unlocked={sync['unlocked']}")
@@ -230,6 +249,7 @@ def section_b(browser):
     page.on("console", lambda m: fails.append(f"B console.error: {m.text}") if m.type == "error" else None)
     page.goto(BASE, wait_until="networkidle")
     page.wait_for_timeout(250)
+    open_cover(page)
     page.tap("#playBtn")
     page.wait_for_timeout(120)
     st = page.evaluate(STATE_JS)
@@ -260,7 +280,7 @@ def section_b(browser):
             page2.wait_for_timeout(200)
             rms_pre = page2.evaluate(RMS_JS)
             ok(rms_pre < 0.001, f"D 제스처 전에 소리가 남 (rms={rms_pre:.4f})")
-    page2.tap("#setupSummary")
+    page2.tap("#coverScreen .cover-foot")
     page2.wait_for_timeout(150)
     d = page2.evaluate("() => window.__vp.audio.ctx ? window.__vp.audio.ctx.state : null")
     print(f"   화면 먼저 만진 뒤 ctx.state={d}")
@@ -276,6 +296,7 @@ def section_e(browser):
     page = ctx.new_page()
     page.goto(BASE, wait_until="networkidle")
     page.wait_for_timeout(200)
+    open_cover(page)
     page.tap("#playBtn")
     page.wait_for_timeout(2600)
     st = page.evaluate(STATE_JS)
@@ -295,6 +316,7 @@ def section_f(browser):
     page.on("pageerror", lambda e: fails.append(f"F pageerror: {e}"))
     page.goto(BASE, wait_until="networkidle")
     page.wait_for_timeout(600)
+    open_cover(page)
     page.tap("#playBtn")
     page.wait_for_timeout(2600)
     st = page.evaluate(STATE_JS)

@@ -77,7 +77,9 @@
   function showTab(name, focus) {
     if (!panels[name]) return;
     currentTab = name;
-    document.body.classList.toggle('tab-sing', name === 'sing');
+    ['sing', 'pitch', 'breath', 'guide'].forEach(function (k) {
+      document.body.classList.toggle('tab-' + k, k === name);
+    });
     tabs.forEach(function (t) {
       var on = t.getAttribute('data-tab') === name;
       t.classList.toggle('is-on', on);
@@ -109,6 +111,85 @@
       if (next >= 0) { ev.preventDefault(); showTab(tabs[next].getAttribute('data-tab'), true); }
     });
   });
+
+  /* ── 표지 화면 ────────────────────────────── */
+  var cover = { el: null, hiding: false };
+
+  function coverNode() { if (!cover.el) cover.el = $('#coverScreen'); return cover.el; }
+
+  function showCover() {
+    var el = coverNode();
+    if (!el) return;
+    stopPlayback(true);
+    stopDemo();
+    if (mic.on) stopMic();
+    if (breath.active) stopBreath();
+    stopRecIfNeeded(true);
+    el.hidden = false;
+    void el.offsetWidth;
+    el.classList.remove('is-hiding');
+    cover.hiding = false;
+    document.body.classList.add('cover-open');
+    var wrap = $('.wrap');
+    if (wrap) wrap.setAttribute('aria-hidden', 'true');
+    var b = $('#coverStart');
+    if (b) setTimeout(function () { try { b.focus({ preventScroll: true }); } catch (e) {} }, 80);
+  }
+
+  function hideCover() {
+    var el = coverNode();
+    if (!el || cover.hiding) return;
+    cover.hiding = true;
+    el.classList.add('is-hiding');
+    document.body.classList.remove('cover-open');
+    var wrap = $('.wrap');
+    if (wrap) wrap.removeAttribute('aria-hidden');
+    setTimeout(function () { el.hidden = true; cover.hiding = false; }, 430);
+  }
+
+  /* 표지를 닫을 때 짧게 울리는 세 음 — 앱이 ‘켜졌다’는 느낌만 줍니다 */
+  function playChime() {
+    var ctx = audio.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    var now = ctx.currentTime + 0.02;
+    [[784, 0], [988, 0.08], [1319, 0.16]].forEach(function (n) {
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.value = n[0];
+      var t = now + n[1];
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.1, t + 0.014);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+      o.connect(g); g.connect(audio.master || ctx.destination);
+      o.start(t); o.stop(t + 0.34);
+    });
+  }
+
+  function bindCover() {
+    var start = $('#coverStart');
+    if (start) {
+      start.addEventListener('click', function () {
+        /* 누른 그 순간 잠금 해제 — 표지에서 바로 반주로 들어가도 첫 소리가 납니다 */
+        var ctx = ensureAudio();
+        unlockAudio(ctx);
+        if (ctx) waitAudioReady(ctx, function (ok) { if (ok) playChime(); });
+        hideCover();
+        showTab('sing');
+        showSingView('practice');
+      });
+    }
+    $$('#coverScreen [data-go]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var ctx = ensureAudio();
+        unlockAudio(ctx);
+        if (ctx) waitAudioReady(ctx, function (ok) { if (ok) playChime(); });
+        hideCover();
+        showTab(b.getAttribute('data-go'), true);
+      });
+    });
+    var home = $('#homeBtn');
+    if (home) home.addEventListener('click', function () { showCover(); });
+  }
 
   /* ── 오디오 엔진 ──────────────────────────── */
   var audio = { ctx: null, master: null, voices: [], pre: null, conv: null, wet: null, dry: null };
@@ -430,6 +511,7 @@
     $('#playIco').textContent = '■';
     $('#playLabel').textContent = '멈춤';
     var kb = $('.key-now-box'); if (kb) kb.classList.add('playing');
+    waveMode('pre');
     setStatus('소리를 준비하는 중…');
 
     var begin = function (ready) {
@@ -515,6 +597,7 @@
     setPianoActive(act);
     var box = $('.key-now-box');
     if (box) box.classList.toggle('is-pre', !!preEv);
+    waveMode(preEv ? 'pre' : 'play');
 
     var show = curKey || preEv;
     if (show && play.lastKey !== show.key) {
@@ -541,6 +624,7 @@
       $('#playLabel').textContent = '발성 반주 시작';
     }
     var kb = $('.key-now-box'); if (kb) { kb.classList.remove('playing'); kb.classList.remove('is-pre'); }
+    waveMode('idle');
     setPianoActive([]);
     if (!silent) { /* 상태 문구는 호출한 쪽에서 */ }
   }
@@ -551,6 +635,87 @@
     s.textContent = msg;
     s.className = 'status' + (cls ? ' ' + cls : '');
   }
+
+  /* ── 살아 움직이는 음파 · 표정 ────────────────
+     ‘지금 키’ 카드 안에서 반주(예비 화음·재생)·시범에 맞춰 부드러운 파형이 흐르고,
+     캐릭터 표정이 준비/노래/듣기로 바뀝니다. 소리가 없을 때는 조용한 물결 한 장만. */
+  var wave = { raf: 0, t0: 0, mode: 'idle', canvas: null };
+  var calmMotion = false;
+  try { calmMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) {}
+
+  function waveCanvas() { if (!wave.canvas) wave.canvas = $('#keyWave'); return wave.canvas; }
+
+  function waveMode(m) {
+    if (wave.mode === m) return;
+    wave.mode = m;
+    if (m === 'idle' || calmMotion) {
+      if (wave.raf) { cancelAnimationFrame(wave.raf); wave.raf = 0; }
+      drawWave(0);
+    } else if (!wave.raf) {
+      wave.t0 = nowMs();
+      wave.raf = requestAnimationFrame(waveTick);
+    }
+  }
+
+  function waveTick() {
+    wave.raf = 0;
+    if (wave.mode === 'idle') { drawWave(0); return; }
+    if (!document.hidden) drawWave((nowMs() - wave.t0) / 1000);
+    wave.raf = requestAnimationFrame(waveTick);
+  }
+
+  function drawWave(t) {
+    var c = waveCanvas();
+    if (!c) return;
+    var rect = c.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var W = Math.round(rect.width * dpr), H = Math.round(rect.height * dpr);
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    var g = c.getContext('2d');
+    if (!g) return;
+    g.clearRect(0, 0, W, H);
+
+    var mode = wave.mode;
+    var amp = mode === 'play' ? 0.36 : mode === 'demo' ? 0.28 : mode === 'pre' ? 0.2 : 0.1;
+    var speed = mode === 'idle' ? 0.4 : 1.9;
+    var baseY = H * 0.52;
+    var layers = [
+      ['#a98bff', 0.42, 2.4, 1.0],
+      ['#ef5b83', 0.5, 1.9, 1.55],
+      ['#f6b26a', 0.34, 1.6, 2.3]
+    ];
+    for (var i = 0; i < layers.length; i++) {
+      var col = layers[i];
+      g.beginPath();
+      var stepX = Math.max(2, W / 120);
+      for (var x = 0; x <= W; x += stepX) {
+        var p = x / W;
+        var env = Math.sin(Math.PI * p);
+        var y = baseY +
+          Math.sin(p * 6.3 * Math.PI + t * speed + i * 1.7) * H * amp * 0.5 * env +
+          Math.sin(p * 17 * Math.PI + t * speed * 1.7 + i * 2.1) * H * amp * 0.16 * env;
+        if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.strokeStyle = col[0];
+      g.globalAlpha = col[1] * (mode === 'idle' ? 0.8 : 1);
+      g.lineWidth = col[2] * dpr;
+      g.lineJoin = 'round';
+      g.lineCap = 'round';
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
+
+  /* 창 크기가 바뀌면 파형·그래프를 현재 크기로 다시 그립니다 */
+  var resizeTimer = null;
+  window.addEventListener('resize', function () {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () {
+      drawWave(wave.mode === 'idle' ? 0 : (nowMs() - wave.t0) / 1000);
+      drawPitchTrace();
+    }, 120);
+  });
 
   /* ── 사람 목소리 시범(녹음/AI 음성) ───────────
      ※ 직접 녹음한 파일로 바꾸려면 DEMO_CLIPS 의 file 만 내 파일 경로로 바꾸면 됩니다. */
@@ -661,6 +826,8 @@
 
     var stage = $('#demoStage');
     if (stage) stage.hidden = false;
+    var kb = $('.key-now-box'); if (kb) kb.classList.add('demoing');
+    waveMode('demo');
     var now = $('#demoNow');
     if (now) now.textContent = clip.now;
     var fill = $('#demoFill'); if (fill) fill.style.width = '0%';
@@ -691,6 +858,8 @@
     demo.gender = null;
     var stage = $('#demoStage');
     if (stage) stage.hidden = true;
+    var kb = $('.key-now-box'); if (kb) kb.classList.remove('demoing');
+    waveMode(play.active ? 'play' : 'idle');
     paintDemoButtons();
   }
 
@@ -774,11 +943,9 @@
     var main = $('#sumMain'), sub = $('#sumSub');
     if (!main || !sub) return;
     var v = VOICES[state.voice];
-    main.textContent = v.name + ' · ' + PATTERNS[state.pattern].name + ' · ' + state.bpm + ' BPM';
-    sub.textContent = midiName(state.start) + '~' + midiName(state.top) + ' · ' +
-      (state.mode === 'once' ? '한 번 재생' : '반음씩 오르내리기') +
-      (state.prelude ? ' · 예비 화음' : '') +
-      (state.reverb ? '' : ' · 울림 없음');
+    main.textContent = v.name + ' · ' + PATTERNS[state.pattern].name;
+    sub.textContent = state.bpm + ' BPM · ' + midiName(state.start) + '~' + midiName(state.top) +
+      ' · ' + (state.mode === 'once' ? '한 번' : '반음씩');
   }
 
   /* ── UI 동기화 ────────────────────────────── */
@@ -839,6 +1006,7 @@
     state.target = Math.max(36, Math.min(88, m));
     syncTargetUI();
     saveState();
+    clearPitchTrace();
   }
 
   function setRange(which, delta) {
@@ -1071,6 +1239,7 @@
     $('#gaugeFill').style.width = '0';
     $('#levelBar').style.width = '0%';
     $('#pitchCard').classList.remove('hit');
+    clearPitchTrace();
   }
 
   function detectPitch(buf, sampleRate) {
@@ -1196,6 +1365,86 @@
       setPitchMsg('조금 높아요 — 조금만 내려 보세요.', 'high');
     }
     if (abs <= 25) markPractice('pitch');
+
+    trace.vals.push(Math.max(-50, Math.min(50, cents)));
+    if (trace.vals.length > 220) trace.vals.shift();
+    var tb = $('#pitchTraceBox');
+    if (tb) tb.classList.add('has-data');
+    drawPitchTrace();
+  }
+
+  /* ── 음정 흔들림 그래프 ───────────────────── */
+  var trace = { vals: [] };
+
+  function clearPitchTrace() {
+    trace.vals.length = 0;
+    var box = $('#pitchTraceBox');
+    if (box) box.classList.remove('has-data');
+    drawPitchTrace();
+  }
+
+  function drawPitchTrace() {
+    var c = $('#pitchTrace');
+    if (!c) return;
+    var rect = c.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var W = Math.round(rect.width * dpr), H = Math.round(rect.height * dpr);
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    var g = c.getContext('2d');
+    if (!g) return;
+    g.clearRect(0, 0, W, H);
+
+    var mid = H / 2;
+    var pad = 7 * dpr;
+    /* 0센트 띠(±12센트) — 여기 안에 머물면 음정이 맞은 것 */
+    g.fillStyle = 'rgba(47,150,104,.11)';
+    g.fillRect(0, mid - H * 0.24, W, H * 0.48);
+    g.strokeStyle = 'rgba(92,60,124,.18)';
+    g.lineWidth = 1 * dpr;
+    g.beginPath(); g.moveTo(0, mid); g.lineTo(W, mid); g.stroke();
+
+    var vals = trace.vals;
+    if (!vals.length) return;
+    var n = 160;
+    var arr = vals.slice(-n);
+    var stepX = W / Math.max(1, n - 1);
+    var x0 = W - (arr.length - 1) * stepX;
+    var yOf = function (v) { return mid - (v / 50) * (H / 2 - pad * 0.7); };
+
+    g.beginPath();
+    g.moveTo(x0, mid);
+    for (var i = 0; i < arr.length; i++) g.lineTo(x0 + i * stepX, yOf(arr[i]));
+    g.lineTo(x0 + (arr.length - 1) * stepX, mid);
+    g.closePath();
+    var grad = g.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, 'rgba(160,116,238,.20)');
+    grad.addColorStop(1, 'rgba(160,116,238,0)');
+    g.fillStyle = grad;
+    g.fill();
+
+    g.beginPath();
+    for (var k = 0; k < arr.length; k++) {
+      var x = x0 + k * stepX, y = yOf(arr[k]);
+      if (k === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.strokeStyle = '#8b64e8';
+    g.lineWidth = 2 * dpr;
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+    g.stroke();
+
+    var lastV = arr[arr.length - 1];
+    var lx = Math.max(pad, Math.min(W - pad, x0 + (arr.length - 1) * stepX));
+    var ly = yOf(lastV);
+    var abs = Math.abs(lastV);
+    var dot = abs <= 12 ? '#2f9668' : (abs <= 25 ? '#e2a021' : '#ef5b83');
+    g.globalAlpha = 0.22;
+    g.fillStyle = dot;
+    g.beginPath(); g.arc(lx, ly, 9 * dpr, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 1;
+    g.fillStyle = dot;
+    g.beginPath(); g.arc(lx, ly, 3.6 * dpr, 0, Math.PI * 2); g.fill();
   }
 
   function setPitchMsg(text, cls) {
@@ -1212,6 +1461,14 @@
     card.classList.add('hit');
     setTimeout(function () { card.classList.remove('hit'); }, 900);
 
+    var ring = $('#ringBurst');
+    if (ring) {
+      ring.classList.remove('go');
+      void ring.offsetWidth;
+      ring.classList.add('go');
+      setTimeout(function () { ring.classList.remove('go'); }, 1150);
+    }
+
     burst.innerHTML = '';
     var icons = ['✦', '★', '✧', '♪', '✷', '♬'];
     for (var i = 0; i < 9; i++) {
@@ -1222,7 +1479,7 @@
       s.style.setProperty('--dx', Math.cos(ang) * dist + 'px');
       s.style.setProperty('--dy', (Math.sin(ang) * dist - 18) + 'px');
       s.style.setProperty('--rot', (Math.random() * 240 - 120) + 'deg');
-      s.style.color = i % 3 === 0 ? '#3f7a52' : (i % 3 === 1 ? '#c08a34' : '#b4472e');
+      s.style.color = i % 3 === 0 ? '#2f9668' : (i % 3 === 1 ? '#f2a71b' : '#ef5b83');
       s.className = 'go';
       s.style.animationDelay = (i * 25) + 'ms';
       burst.appendChild(s);
@@ -1559,7 +1816,14 @@
 
     /* 처음 안내 */
     syncSetupSummary();
-    setStatus('⚙️ 설정에서 성부·패턴을 고른 뒤 ▶ 발성 반주 시작을 누르면 바로 예비 화음이 들립니다.');
+    setStatus('⚙️ 설정에서 성부·패턴을 고르고 ▶ 시작을 누르세요.');
+
+    /* 표지 화면 — 앱을 열면 먼저 보여 주고, ‘연습 시작하기’에서 본문으로 */
+    bindCover();
+    var wrapEl = $('.wrap');
+    if (wrapEl) wrapEl.setAttribute('aria-hidden', 'true');
+    drawWave(0);
+    drawPitchTrace();
 
     /* 오디오 미리 준비 — 첫 화면을 그린 뒤 바로 AudioContext·리버브 임펄스를 만들어 둡니다. */
     setTimeout(prewarmAudio, 0);
@@ -1572,8 +1836,11 @@
     get play() { return play; },
     get audio() { return audio; },
     get demo() { return demo; },
+    get wave() { return wave; },
     playDemo: playDemo,
     stopDemo: stopDemo,
-    playPiano: playPiano
+    playPiano: playPiano,
+    showCover: showCover,
+    hideCover: hideCover
   };
 })();

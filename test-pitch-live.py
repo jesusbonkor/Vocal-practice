@@ -46,6 +46,11 @@ with sync_playwright() as p:
     pg.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     pg.goto(BASE, wait_until="networkidle")
 
+    # 표지 → 연습 시작하기로 본문 진입 (앱을 여는 실제 순서)
+    pg.click("#coverStart")
+    pg.wait_for_timeout(650)
+    say("표지 닫힘", pg.evaluate("() => document.querySelector('#coverScreen').hidden"))
+
     pg.click("#tab-pitch")
     # 목표음 A4 (C4 + 9)
     for _ in range(9):

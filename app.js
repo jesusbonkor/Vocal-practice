@@ -285,6 +285,29 @@
     audio.voices = [];
   }
 
+  /* ── 오디오 미리 준비(prewarm) ─────────────────
+     앱을 열 때 AudioContext와 리버브 임펄스를 미리 만들어 둡니다. ‘▶ 발성 반주 시작’을
+     처음 누르는 그 순간에 생성하면, 그 생성 시간 + 스피커가 열리는 시간이 겹쳐
+     첫 예비 화음이 묻히고 두 번째에 눌러야 소리가 납니다. */
+  var wake = { fresh: false, at: 0 };   /* 마지막으로 잠금이 풀린 시점 */
+
+  function nowMs() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
+
+  function prewarmAudio() {
+    var ctx = ensureAudio();     /* 생성만 — 제스처 밖이라 소리는 나지 않습니다 */
+    return ctx;
+  }
+
+  /* 잠금이 풀리지 않은 컨텍스트를 버립니다. 다음 ‘누른 순간’에 새로 만들어 깨웁니다. */
+  function resetAudio() {
+    var old = audio.ctx;
+    try { silenceAll(0.01); } catch (e) {}
+    audio.ctx = null; audio.master = null; audio.dry = null; audio.pre = null;
+    audio.conv = null; audio.wet = null; audio.comp = null; audio.voices = [];
+    wake.fresh = false;
+    try { if (old && old.state !== 'closed') old.close(); } catch (e) {}
+  }
+
   /* ── 오디오 잠금 풀기 ─────────────────────────
      휴대폰·인앱 브라우저(카카오톡·네이버 등)는 ‘누른 그 순간’(사용자 제스처 안)에
      오디오를 한 번 울려 주어야 AudioContext 잠금이 풀립니다. resume()만 걸어 두고
@@ -292,8 +315,9 @@
      그래서 클릭·터치 처리 안에서 동기적으로 resume() + 1샘플 무음 재생을 합니다. */
   function unlockAudio(ctx) {
     if (!ctx) return null;
+    var wasIdle = ctx.state !== 'running';
     /* 1) 제스처 안에서 resume() — 응답은 기다리지 않습니다(아래에서 시계를 확인) */
-    try { if (ctx.state !== 'running') ctx.resume(); } catch (e) {}
+    try { if (wasIdle) ctx.resume(); } catch (e) {}
     /* 2) 1샘플 무음 버퍼를 지금 바로 start() — 이 한 번이 모바일 오디오 잠금을 풉니다 */
     try {
       var buf = ctx.createBuffer(1, 1, ctx.sampleRate || 22050);
@@ -302,6 +326,19 @@
       src.connect(ctx.destination);   /* master를 거치지 않아 소리는 나지 않습니다 */
       if (src.start) src.start(0); else if (src.noteOn) src.noteOn(0);
     } catch (e) {}
+    /* 3) 무음에 가까운(0.0001) 50ms 워밍업을 master를 거쳐 흘려 콘볼버·컴프레서까지
+          파이프라인을 미리 깨워 둡니다. 이 소리는 들리지 않습니다. */
+    try {
+      var t0 = ctx.currentTime || 0;
+      var osc = ctx.createOscillator();
+      var g = ctx.createGain();
+      g.gain.value = 0.0001;
+      osc.frequency.value = 220;
+      osc.connect(g);
+      g.connect(audio.master || ctx.destination);
+      osc.start(t0); osc.stop(t0 + 0.05);
+    } catch (e) {}
+    if (wasIdle) { wake.fresh = true; wake.at = nowMs(); }
     return ctx;
   }
 
@@ -400,8 +437,10 @@
       play.pending = false;
       if (!ready) {
         /* 2초가 지나도 시계가 흐르지 않으면 잠금이 덜 풀린 것입니다.
-           멈춘 채로 두지 않고, 한 번 더 눌러 달라고 분명히 알려 줍니다. */
+           멈춘 채로 두지 않고, 한 번 더 눌러 달라고 분명히 알려 줍니다.
+           이때 컨텍스트를 버려 두어, 다음에 누르는 순간 새로 만들어 깨우게 합니다. */
         stopPlayback(true);
+        resetAudio();
         setStatus('휴대폰이 소리를 막고 있어요. 화면의 ‘발성 반주 시작’을 한 번 더 눌러 주세요.', 'warn');
         return;
       }
@@ -417,9 +456,14 @@
     play.events = seq.events;
     play.keys = seq.keys;
     play.idx = 0;
-    /* 시계가 0에 멈춰 있으면 예약이 몰리므로, 흐르는 시각(>0)일 때만 그 위에 얹습니다 */
+    /* 시계가 0에 멈춰 있으면 예약이 몰리므로, 흐르는 시각(>0)일 때만 그 위에 얹습니다.
+       방금 잠금이 풀렸다면 스피커가 완전히 열리는 시간(200~350ms)을 벌어 주어,
+       첫 예비 화음이 묻히지 않고 또렷이 울리게 합니다. 이미 깨어 있던 상태면 짧게. */
     var now = ctx.currentTime;
-    play.startAt = (isFinite(now) && now > 0 ? now : 0) + 0.15;
+    var justWoken = wake.fresh && (nowMs() - wake.at) < 8000;
+    wake.fresh = false;
+    var lead = justWoken ? 0.35 : 0.12;
+    play.startAt = (isFinite(now) && now > 0 ? now : 0) + lead;
     play.lastKey = null;
     play.lastMidiSet = '';
 
@@ -439,7 +483,7 @@
     if (!play.active) return;
     var ctx = audio.ctx;
     var now = ctx.currentTime;
-    var ahead = now + 0.35;
+    var ahead = now + 0.6;   /* 첫 예비 화음까지 미리 예약되도록 여유 있게 */
     while (play.idx < play.events.length && (play.startAt + play.events[play.idx].t) < ahead) {
       var e = play.events[play.idx];
       if (play.startAt + e.t >= now - 0.2) playPiano(e.midi, play.startAt + e.t, e.dur, e.pre ? 0.90 : 0.95);
@@ -1516,6 +1560,9 @@
     /* 처음 안내 */
     syncSetupSummary();
     setStatus('⚙️ 설정에서 성부·패턴을 고른 뒤 ▶ 발성 반주 시작을 누르면 바로 예비 화음이 들립니다.');
+
+    /* 오디오 미리 준비 — 첫 화면을 그린 뒤 바로 AudioContext·리버브 임펄스를 만들어 둡니다. */
+    setTimeout(prewarmAudio, 0);
   }
 
   init();

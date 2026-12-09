@@ -10,6 +10,7 @@
   B. 실제 크로미움 + 휴대폰(touch) 흉내: 첫 탭에 소리가 나고 재생이 진행된다
   C. 멈춤 → 다시 시작이 반복해도 소리가 난다 (잠금 재발 없음)
   D. 화면 아무 곳이나 처음 만져도 오디오가 미리 깨어난다
+     (앱을 열 때 AudioContext는 미리 만들어만 두고, 소리는 제스처 전에 나지 않아야 한다)
   E. 끝내 잠금이 안 풀리는 브라우저에서는 '한 번 더 눌러 주세요' 안내로 멈춘다
 """
 import os, sys, json
@@ -219,10 +220,20 @@ def section_b(browser):
     page.screenshot(path=f"{OUT}/lock-B-first-tap.png")
 
     # D. 새 화면에서 '화면 아무 곳' 먼저 만져 두면 오디오가 미리 깨어난다
+    #    (AudioContext·리버브는 앱을 열 때 prewarm — 다만 소리는 제스처 전에 나지 않아야 함)
     page2 = ctx.new_page()
     page2.goto(BASE, wait_until="networkidle")
-    page2.wait_for_timeout(200)
-    ok(page2.evaluate("() => !window.__vp.audio.ctx"), "D 첫 화면에서 미리 AudioContext가 만들어짐")
+    page2.wait_for_timeout(600)
+    pre = page2.evaluate("() => window.__vp.audio.ctx ? {state: window.__vp.audio.ctx.state, voices: window.__vp.audio.voices.length} : null")
+    print(f"   만지기 전 미리 준비: {pre}")
+    ok(pre is not None, "D 앱을 열 때 AudioContext를 미리 만들어 두지 않음(prewarm)")
+    if pre is not None:
+        ok(pre["voices"] == 0, "D 제스처 전에 음이 울림")
+        if pre["state"] == "running":
+            ok(page2.evaluate(AN_JS), "D 분석기를 붙이지 못함")
+            page2.wait_for_timeout(200)
+            rms_pre = page2.evaluate(RMS_JS)
+            ok(rms_pre < 0.001, f"D 제스처 전에 소리가 남 (rms={rms_pre:.4f})")
     page2.tap("#setupSummary")
     page2.wait_for_timeout(150)
     d = page2.evaluate("() => window.__vp.audio.ctx ? window.__vp.audio.ctx.state : null")

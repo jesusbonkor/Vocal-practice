@@ -139,6 +139,60 @@ def run():
                 if page.get_attribute("#playBtn", "aria-pressed") != "false":
                     fails.append(f"{tag} stop playback")
 
+                # 1-2. 사람 목소리 시범 (실제 <audio> 재생·진행 막대·상호 정지)
+                page.eval_on_selector(".demo-card", "e => e.scrollIntoView({block:'center'})")
+                page.wait_for_timeout(200)
+                if not check(page, f"{tag} demo", results): fails.append(f"{tag} demo")
+                page.click("#demoFemale")
+                page.wait_for_timeout(1600)
+                d1 = page.evaluate("() => { const a = window.__vp.demo.el; return {playing: window.__vp.demo.playing, g: window.__vp.demo.gender, t: a ? a.currentTime : 0, dur: a ? a.duration : 0, paused: a ? a.paused : true, src: a ? a.currentSrc.split('/').pop() : ''}; }")
+                fillw = page.evaluate("() => parseFloat(document.querySelector('#demoFill').style.width || '0')")
+                stage_hidden = page.evaluate("() => document.querySelector('#demoStage').hidden")
+                print(f"   시범(여): {d1} bar={fillw}% stage={not stage_hidden}")
+                if not d1["playing"] or d1["paused"] or d1["t"] <= 0.4 or d1["dur"] < 5:
+                    fails.append(f"{tag} demo female audio")
+                if fillw < 5 or stage_hidden:
+                    fails.append(f"{tag} demo progress")
+                page.screenshot(path=f"{OUT}/{tag}-3b-demo-female.png")
+                # 남성 시범으로 바꾸면 여성은 멈추고 남성만 재생
+                page.click("#demoMale")
+                page.wait_for_timeout(900)
+                d2 = page.evaluate("() => { const a = window.__vp.demo.el; return {playing: window.__vp.demo.playing, g: window.__vp.demo.gender, t: a.currentTime, src: a.currentSrc.split('/').pop()}; }")
+                print(f"   시범(남): {d2}")
+                if not d2["playing"] or d2["g"] != "male" or d2["t"] <= 0:
+                    fails.append(f"{tag} demo male audio")
+                # 시범 재생 중 반주 시작 → 시범 정지
+                page.click("#playBtn")
+                page.wait_for_timeout(600)
+                mix1 = page.evaluate("() => ({demo: window.__vp.demo.playing, play: window.__vp.play.active, paused: window.__vp.demo.el.paused})")
+                print(f"   반주 중: {mix1}")
+                if mix1["demo"] or not mix1["play"] or not mix1["paused"]:
+                    fails.append(f"{tag} demo/play overlap")
+                page.screenshot(path=f"{OUT}/{tag}-3c-play-with-reverb.png")
+                # 반주 재생 중 시범 누르면 반주 정지
+                page.click("#demoFemale")
+                page.wait_for_timeout(700)
+                mix2 = page.evaluate("() => ({demo: window.__vp.demo.playing, play: window.__vp.play.active, voices: window.__vp.audio.voices.length, wet: window.__vp.audio.wet.gain.value})")
+                print(f"   시범 중: {mix2}")
+                if not mix2["demo"] or mix2["play"] or mix2["voices"] != 0:
+                    fails.append(f"{tag} play/ demo overlap")
+                # 잔향 토글
+                wet_on = mix2["wet"]
+                page.evaluate("() => { const t = document.querySelector('#reverbToggle'); t.checked = false; t.dispatchEvent(new Event('change')); }")
+                page.wait_for_timeout(400)
+                wet_off = page.evaluate("() => window.__vp.audio.wet.gain.value")
+                page.evaluate("() => { const t = document.querySelector('#reverbToggle'); t.checked = true; t.dispatchEvent(new Event('change')); }")
+                page.wait_for_timeout(400)
+                wet_back = page.evaluate("() => window.__vp.audio.wet.gain.value")
+                print(f"   잔향 wet: {wet_on:.3f} -> off {wet_off:.3f} -> on {wet_back:.3f}")
+                if not (wet_on > 0.2 and wet_off < 0.001 and wet_back > 0.2):
+                    fails.append(f"{tag} reverb toggle")
+                page.wait_for_timeout(1100)
+                page.click("#demoFemale")  # 같은 버튼 다시 누르면 정지
+                page.wait_for_timeout(400)
+                if page.evaluate("() => window.__vp.demo.playing"):
+                    fails.append(f"{tag} demo toggle stop")
+
                 # 2. 음정 확인 (가짜 마이크 = 440Hz)
                 page.click("#tab-pitch")
                 page.wait_for_timeout(300)

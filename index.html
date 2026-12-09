@@ -129,8 +129,42 @@
         <p class="hint" id="patternHint">입을 편하게 벌려 ‘아’로, 다섯 음을 또박또박 이어 봅니다.</p>
       </div>
 
+      <div class="card demo-card">
+        <h2 class="card-h"><span class="num">4</span>사람 목소리 시범</h2>
+        <p class="hint" id="demoHint">먼저 귀로 듣고, 같은 모양으로 따라 불러 보세요. 고른 성부와 패턴에 맞는 시범이 나옵니다.</p>
+        <div class="demo-btns" role="group" aria-label="사람 목소리 시범 선택">
+          <button class="demo-btn" id="demoFemale" data-gender="female" aria-pressed="false">
+            <span class="demo-ico" aria-hidden="true">👩</span>
+            <span class="demo-body">
+              <span class="demo-name">여성 시범</span>
+              <span class="demo-sub" id="demoSubFemale">소프라노 · ‘아~’ 5음 음계</span>
+            </span>
+            <span class="demo-mark" aria-hidden="true">▶</span>
+          </button>
+          <button class="demo-btn" id="demoMale" data-gender="male" aria-pressed="false">
+            <span class="demo-ico" aria-hidden="true">👨</span>
+            <span class="demo-body">
+              <span class="demo-name">남성 시범</span>
+              <span class="demo-sub" id="demoSubMale">테너 · ‘아~’ 5음 음계</span>
+            </span>
+            <span class="demo-mark" aria-hidden="true">▶</span>
+          </button>
+        </div>
+
+        <div class="demo-stage" id="demoStage" hidden>
+          <p class="demo-now-label">지금 듣는 시범</p>
+          <p class="demo-now" id="demoNow">‘아~’ 5음 음계 발성</p>
+          <div class="demo-bar" role="progressbar" aria-labelledby="demoNow" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="demoBar">
+            <span class="demo-fill" id="demoFill"></span>
+          </div>
+          <div class="demo-meta"><span id="demoTime">0:00</span><span id="demoTotal">0:10</span></div>
+        </div>
+
+        <p class="hint demo-note">AI가 만든 시범 음성입니다. 선생님이 직접 녹음한 목소리로 바꿔 넣을 수 있습니다.</p>
+      </div>
+
       <div class="card">
-        <h2 class="card-h"><span class="num">4</span>진행 방법</h2>
+        <h2 class="card-h"><span class="num">5</span>진행 방법</h2>
 
         <p class="field-label">진행</p>
         <div class="seg" role="group" aria-label="진행 방법">
@@ -149,6 +183,12 @@
           <input type="checkbox" id="preludeToggle" checked>
           <span class="switch" aria-hidden="true"></span>
           <span class="switch-txt">시작 전에 화음 예비음을 들려주기</span>
+        </label>
+
+        <label class="switch-row">
+          <input type="checkbox" id="reverbToggle" checked>
+          <span class="switch" aria-hidden="true"></span>
+          <span class="switch-txt">연습실 울림(잔향) 넣기</span>
         </label>
 
         <div class="key-now-box">

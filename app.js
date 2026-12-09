@@ -39,7 +39,7 @@
   var LOG = 'vocalPractice.log.v1';
   var state = {
     voice: 'soprano', start: 60, top: 81,
-    pattern: 'scale', mode: 'once', bpm: 80, prelude: true, target: 60, follow: false
+    pattern: 'scale', mode: 'once', bpm: 80, prelude: true, target: 60, follow: false, reverb: true
   };
 
   function loadState() {
@@ -57,6 +57,7 @@
         if (typeof o.prelude === 'boolean') state.prelude = o.prelude;
         if (typeof o.target === 'number') state.target = o.target;
         if (typeof o.follow === 'boolean') state.follow = o.follow;
+        if (typeof o.reverb === 'boolean') state.reverb = o.reverb;
       }
     } catch (e) { /* 저장 공간을 못 쓰면 기본값으로 */ }
   }
@@ -87,6 +88,7 @@
       panels[k].hidden = (k !== name);
     });
     if (name !== 'sing') stopPlayback(true);
+    if (name !== 'sing') stopDemo();
     if (name !== 'pitch' && mic.on) stopMic();
     if (name !== 'breath' && breath.active) stopBreath();
     if (name !== 'breath') stopRecIfNeeded();
@@ -106,16 +108,47 @@
   });
 
   /* ── 오디오 엔진 ──────────────────────────── */
-  var audio = { ctx: null, master: null, voices: [] };
+  var audio = { ctx: null, master: null, voices: [], pre: null, conv: null, wet: null, dry: null };
 
+  var REVERB_MIX = 0.5;   /* 젖은 소리(잔향) 비율 — 연습실처럼 잔잔하게 울리도록 */
+  var REVERB_SECONDS = 2.9;
+
+  /* 연습실 임펄스 응답: 이른 반사음 + 시간이 갈수록 어두워지는 잔향 꼬리 */
   function makeImpulse(ctx, seconds, decay) {
     var rate = ctx.sampleRate, len = Math.floor(rate * seconds);
     var buf = ctx.createBuffer(2, len, rate);
+    var taps = [0.009, 0.017, 0.026, 0.037, 0.049, 0.066, 0.089];
+    var tapGain = [0.62, 0.5, 0.42, 0.33, 0.26, 0.2, 0.14];
     for (var ch = 0; ch < 2; ch++) {
       var d = buf.getChannelData(ch);
+      var lp = 0;
       for (var i = 0; i < len; i++) {
-        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+        var p = i / len;
+        /* 꼬리로 갈수록 컷오프가 내려가 고음이 부드러워집니다 */
+        var coef = 0.5 - 0.44 * p;
+        lp += ((Math.random() * 2 - 1) - lp) * coef;
+        d[i] = lp * Math.pow(1 - p, decay);
       }
+      /* 짧은 초기 반사음(벽·천장)으로 방의 크기를 느끼게 */
+      for (var k = 0; k < taps.length; k++) {
+        var idx = Math.floor((taps[k] + (ch ? 0.0031 : 0)) * rate);
+        if (idx < len) d[idx] += tapGain[k] * (ch ? -1 : 1) * (0.7 + Math.random() * 0.3);
+      }
+      /* 아주 짧은 페이드 인으로 딱딱한 시작을 없앰 */
+      var fi = Math.floor(rate * 0.004);
+      for (var j = 0; j < fi && j < len; j++) d[j] *= j / fi;
+    }
+    /* 잔향 에너지 정규화 — 리버브 양을 예측 가능하게 유지 */
+    var sum = 0, cnt = 0;
+    for (var c2 = 0; c2 < 2; c2++) {
+      var dd = buf.getChannelData(c2);
+      for (var q = 0; q < len; q++) { sum += dd[q] * dd[q]; cnt++; }
+    }
+    var irRms = Math.sqrt(sum / Math.max(1, cnt)) || 1;
+    var norm = 1 / irRms;
+    for (var c3 = 0; c3 < 2; c3++) {
+      var de = buf.getChannelData(c3);
+      for (var w = 0; w < len; w++) de[w] *= norm;
     }
     return buf;
   }
@@ -125,19 +158,40 @@
     var Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
     var ctx = new Ctx();
-    var master = ctx.createGain(); master.gain.value = 0.8;
+    var master = ctx.createGain(); master.gain.value = 0.82;
     var comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -20; comp.knee.value = 24; comp.ratio.value = 3.2;
     comp.attack.value = 0.005; comp.release.value = 0.3;
-    master.connect(comp); comp.connect(ctx.destination);
+    comp.connect(ctx.destination);
 
+    /* 마른 소리(직접음) */
+    var dry = ctx.createGain(); dry.gain.value = 0.9;
+    master.connect(dry); dry.connect(comp);
+
+    /* 잔향: 프리딜레이 → 콤볼버 → 저역·고역 정리 → 젖은 소리 */
+    var pre = ctx.createDelay(0.2); pre.delayTime.value = 0.022;
     var conv = ctx.createConvolver();
-    try { conv.buffer = makeImpulse(ctx, 1.5, 2.8); } catch (e) {}
-    var wet = ctx.createGain(); wet.gain.value = 0.14;
-    master.connect(conv); conv.connect(wet); wet.connect(comp);
+    try { conv.buffer = makeImpulse(ctx, REVERB_SECONDS, 2.6); } catch (e) {}
+    var wetHP = ctx.createBiquadFilter(); wetHP.type = 'highpass'; wetHP.frequency.value = 170;
+    var wetLP = ctx.createBiquadFilter(); wetLP.type = 'lowpass'; wetLP.frequency.value = 6200; wetLP.Q.value = 0.4;
+    var wet = ctx.createGain(); wet.gain.value = state.reverb ? REVERB_MIX : 0;
+    master.connect(pre); pre.connect(conv);
+    conv.connect(wetHP); wetHP.connect(wetLP); wetLP.connect(wet); wet.connect(comp);
 
-    audio.ctx = ctx; audio.master = master;
+    audio.ctx = ctx; audio.master = master; audio.dry = dry; audio.pre = pre; audio.conv = conv; audio.wet = wet; audio.comp = comp;
     return ctx;
+  }
+
+  function applyReverb(on) {
+    state.reverb = !!on;
+    saveState();
+    if (!audio.ctx || !audio.wet) return;
+    var now = audio.ctx.currentTime;
+    try {
+      audio.wet.gain.cancelScheduledValues(now);
+      audio.wet.gain.setValueAtTime(audio.wet.gain.value, now);
+      audio.wet.gain.linearRampToValueAtTime(on ? REVERB_MIX : 0, now + 0.25);
+    } catch (e) {}
   }
 
   function playPiano(midi, when, dur, vel) {
@@ -147,23 +201,37 @@
     var t = Math.max(when, ctx.currentTime + 0.012);
     var v = (vel == null ? 0.95 : vel);
 
+    /* ── 건반을 누른 시간(hold) + 긴 여음(body) ──
+       여음을 길게 남겨 다음 음과 겹치면서 레가토로 이어집니다. */
+    var hold = Math.max(0.32, dur * 0.95);
+    var body = Math.max(1.45, dur * 2.2);
+
     var noteGain = ctx.createGain();
-    noteGain.gain.setValueAtTime(0, t);
-    noteGain.gain.linearRampToValueAtTime(0.5 * v, t + 0.008);
-    var body = Math.max(0.55, dur * 1.35);
-    noteGain.gain.exponentialRampToValueAtTime(0.0008, t + body + 0.45);
+    var peak = 0.45 * v;
+    var endAt = t + hold + body;
+    noteGain.gain.setValueAtTime(0.0001, t);
+    noteGain.gain.exponentialRampToValueAtTime(peak, t + 0.014);
+    noteGain.gain.exponentialRampToValueAtTime(peak * 0.62, t + 0.2);
+    noteGain.gain.exponentialRampToValueAtTime(0.0001, endAt);
 
     var lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(Math.min(7000, f * 9 + 900), t);
-    lp.frequency.exponentialRampToValueAtTime(Math.max(900, f * 2.2), t + body);
-    lp.Q.value = 0.5;
+    lp.frequency.setValueAtTime(Math.min(7600, f * 10 + 1100), t);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(1500, f * 4.2 + 800), t + hold + body * 0.8);
+    lp.Q.value = 0.45;
 
-    noteGain.connect(lp); lp.connect(audio.master);
+    var out = noteGain;
+    if (ctx.createStereoPanner) {
+      var pan = ctx.createStereoPanner();
+      pan.pan.value = ((midi % 7) - 3) * 0.045;
+      noteGain.connect(lp); lp.connect(pan); pan.connect(audio.master);
+    } else {
+      noteGain.connect(lp); lp.connect(audio.master);
+    }
 
     var partials = [
-      [1, 1.0, 1.9], [2, 0.44, 1.7], [3, 0.2, 1.4],
-      [4, 0.1, 1.15], [5, 0.055, 1.0], [6, 0.03, 0.9]
+      [1, 1.0, 1.9], [2, 0.44, 1.7], [3, 0.2, 1.45],
+      [4, 0.1, 1.2], [5, 0.055, 1.05], [6, 0.03, 0.95]
     ];
     var made = [];
     partials.forEach(function (p, idx) {
@@ -172,13 +240,14 @@
       o.frequency.value = f * p[0];
       o.detune.value = (idx === 0 ? (Math.random() * 5 - 2.5) : (Math.random() * 8 - 4));
       var g = ctx.createGain();
-      var peak = 0.22 * p[1] * v;
-      var dec = Math.min(2.6, Math.max(0.3, body * p[2]));
+      var ppk = 0.22 * p[1] * v;
+      /* 부분음은 처음 감쇠 뒤 서스테인을 거의 유지하고, 전체 여음은 noteGain이 만듭니다 */
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(peak, t + 0.006 + idx * 0.002);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dec + 0.3);
+      g.gain.linearRampToValueAtTime(ppk, t + 0.008 + idx * 0.002);
+      g.gain.exponentialRampToValueAtTime(ppk * (0.78 - 0.08 * idx), t + 0.28);
+      g.gain.exponentialRampToValueAtTime(ppk * (0.62 - 0.07 * idx), endAt);
       o.connect(g); g.connect(noteGain);
-      o.start(t); o.stop(t + dec + 0.45);
+      o.start(t); o.stop(endAt + 0.06);
       made.push(o);
     });
     /* 살짝 부드러운 어택(해머) */
@@ -188,8 +257,8 @@
       var nd = nb.getChannelData(0);
       for (var i = 0; i < nlen; i++) nd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / nlen, 4);
       var ns = ctx.createBufferSource(); ns.buffer = nb;
-      var nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = Math.min(5200, f * 6); nf.Q.value = 0.9;
-      var ng = ctx.createGain(); ng.gain.value = 0.035 * v;
+      var nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = Math.min(5000, f * 6); nf.Q.value = 0.9;
+      var ng = ctx.createGain(); ng.gain.value = 0.028 * v;
       ns.connect(nf); nf.connect(ng); ng.connect(noteGain);
       ns.start(t);
     } catch (e) {}
@@ -254,6 +323,7 @@
     var ctx = ensureAudio();
     if (!ctx) { setStatus('이 브라우저에서는 소리를 낼 수 없어요. 다른 브라우저로 열어 주세요.', 'warn'); return; }
     if (ctx.state === 'suspended') ctx.resume();
+    stopDemo();   /* 시범 음성과 겹치지 않게 */
 
     var seq = buildSequence();
     play.events = seq.events;
@@ -329,7 +399,7 @@
     play.active = false;
     if (play.timer) { clearInterval(play.timer); play.timer = null; }
     if (play.raf) { cancelAnimationFrame(play.raf); play.raf = null; }
-    if (audio.ctx) silenceAll(0.05);
+    if (audio.ctx) silenceAll(0.15);
     var pb = $('#playBtn');
     if (pb) {
       pb.classList.remove('is-on');
@@ -347,6 +417,148 @@
     if (!s) return;
     s.textContent = msg;
     s.className = 'status' + (cls ? ' ' + cls : '');
+  }
+
+  /* ── 사람 목소리 시범(녹음/AI 음성) ───────────
+     ※ 직접 녹음한 파일로 바꾸려면 DEMO_CLIPS 의 file 만 내 파일 경로로 바꾸면 됩니다. */
+  var DEMO_CLIPS = {
+    female: [
+      { file: 'demos/soprano-scale.mp3', sub: '소프라노 · ‘아~’ 5음 음계',
+        now: '‘아~’ 5음 음계 발성 — 듣고 같은 높이로 따라 해 보세요', patterns: ['scale', 'leap'] },
+      { file: 'demos/soprano-arp.mp3', sub: '소프라노 · ‘아~’ 아르페지오',
+        now: '‘아~’ 아르페지오 발성 — 듣고 같은 높이로 따라 해 보세요', patterns: ['arp'] }
+    ],
+    male: [
+      { file: 'demos/tenor-scale.mp3', sub: '테너 · ‘아~’ 5음 음계',
+        now: '‘아~’ 5음 음계 발성 — 듣고 같은 높이로 따라 해 보세요', patterns: ['scale', 'leap', 'arp'] },
+      { file: 'demos/tenor-hum.mp3', sub: '테너 · ‘음~’ 허밍',
+        now: '‘음~’ 허밍 공명 — 듣고 같은 느낌으로 따라 해 보세요', patterns: ['hum'] }
+    ]
+  };
+
+  var demo = { el: null, gender: null, clip: null, raf: null, playing: false };
+
+  function genderOfVoice(v) { return (v === 'soprano' || v === 'alto') ? 'female' : 'male'; }
+
+  function pickClip(gender) {
+    var list = DEMO_CLIPS[gender] || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].patterns.indexOf(state.pattern) >= 0) return list[i];
+    }
+    return list[0];
+  }
+
+  function fmtTime(s) {
+    s = Math.max(0, Math.round(s || 0));
+    var m = Math.floor(s / 60), r = s % 60;
+    return m + ':' + (r < 10 ? '0' : '') + r;
+  }
+
+  function demoEl() {
+    if (!demo.el) {
+      var a = new Audio();
+      a.preload = 'auto';
+      a.addEventListener('ended', function () { stopDemo(); });
+      a.addEventListener('loadedmetadata', function () {
+        var tot = $('#demoTotal');
+        if (tot && isFinite(a.duration)) tot.textContent = fmtTime(a.duration);
+      });
+      a.addEventListener('error', function () {
+        stopDemo();
+        var h = $('#demoHint');
+        if (h) { h.textContent = '시범 음성을 불러오지 못했어요. 연결을 확인한 뒤 다시 눌러 주세요.'; h.classList.add('warn'); }
+      });
+      demo.el = a;
+    }
+    return demo.el;
+  }
+
+  function syncDemoUI() {
+    var f = $('#demoSubFemale'), m = $('#demoSubMale');
+    var cf = pickClip('female'), cm = pickClip('male');
+    if (f && cf) f.textContent = cf.sub;
+    if (m && cm) m.textContent = cm.sub;
+  }
+
+  function demoButtons() { return $$('.demo-btn'); }
+
+  function paintDemoButtons() {
+    demoButtons().forEach(function (b) {
+      var g = b.getAttribute('data-gender');
+      var on = demo.playing && demo.gender === g;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      var mark = $('.demo-mark', b);
+      if (mark) mark.textContent = on ? '■' : '▶';
+    });
+  }
+
+  function tickDemo() {
+    if (!demo.playing) return;
+    var a = demo.el;
+    if (a) {
+      var d = a.duration;
+      if (isFinite(d) && d > 0) {
+        var pct = Math.min(100, (a.currentTime / d) * 100);
+        var fill = $('#demoFill'), bar = $('#demoBar'), tm = $('#demoTime'), tot = $('#demoTotal');
+        if (fill) fill.style.width = pct.toFixed(1) + '%';
+        if (bar) bar.setAttribute('aria-valuenow', String(Math.round(pct)));
+        if (tm) tm.textContent = fmtTime(a.currentTime);
+        if (tot) tot.textContent = fmtTime(d);
+      }
+    }
+    demo.raf = requestAnimationFrame(tickDemo);
+  }
+
+  function playDemo(gender) {
+    var clip = pickClip(gender);
+    if (!clip) return;
+    var a = demoEl();
+
+    /* 같은 시범을 다시 누르면 멈춤 */
+    if (demo.playing && demo.gender === gender) { stopDemo(); return; }
+
+    /* 반주와 겹치지 않게: 반주·음정 안내를 먼저 멈춥니다 */
+    if (play.active) stopPlayback(true);
+    if (audio.ctx && audio.ctx.state === 'running' && audio.voices.length) silenceAll(0.08);
+
+    demo.playing = true;
+    demo.gender = gender;
+    demo.clip = clip;
+
+    var stage = $('#demoStage');
+    if (stage) stage.hidden = false;
+    var now = $('#demoNow');
+    if (now) now.textContent = clip.now;
+    var fill = $('#demoFill'); if (fill) fill.style.width = '0%';
+    var tm = $('#demoTime'); if (tm) tm.textContent = '0:00';
+    var tot = $('#demoTotal'); if (tot) tot.textContent = '0:00';
+    paintDemoButtons();
+
+    try { a.pause(); } catch (e) {}
+    a.src = clip.file;
+    a.volume = 0.95;
+    a.currentTime = 0;
+    var p = a.play();
+    if (p && p.catch) {
+      p.catch(function () {
+        stopDemo();
+        var h = $('#demoHint');
+        if (h) { h.textContent = '소리가 잠겨 있어요. 화면을 한 번 누른 뒤 다시 시도해 주세요.'; h.classList.add('warn'); }
+      });
+    }
+    if (demo.raf) cancelAnimationFrame(demo.raf);
+    demo.raf = requestAnimationFrame(tickDemo);
+  }
+
+  function stopDemo() {
+    demo.playing = false;
+    if (demo.raf) { cancelAnimationFrame(demo.raf); demo.raf = null; }
+    if (demo.el) { try { demo.el.pause(); demo.el.currentTime = 0; } catch (e) {} }
+    demo.gender = null;
+    var stage = $('#demoStage');
+    if (stage) stage.hidden = true;
+    paintDemoButtons();
   }
 
   /* ── 피아노 건반 ──────────────────────────── */
@@ -411,6 +623,7 @@
     var v = VOICES[state.voice];
     $('#rangeText').textContent = v.name + ' 음역: ' + midiName(v.lo) + '(' + midiKo(v.lo) + ') ~ ' +
       midiName(v.hi) + '(' + midiKo(v.hi) + ') · 편한 음역으로 조절해도 됩니다.';
+    if (typeof syncDemoUI === 'function') syncDemoUI();
   }
 
   function syncPatternUI() {
@@ -420,6 +633,7 @@
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     $('#patternHint').textContent = PATTERN_HINT[state.pattern];
+    if (typeof syncDemoUI === 'function') syncDemoUI();
   }
 
   function syncOptionUI() {
@@ -435,6 +649,8 @@
     });
     $('#preludeToggle').checked = state.prelude;
     $('#followToggle').checked = state.follow;
+    var rv = $('#reverbToggle');
+    if (rv) rv.checked = state.reverb;
     if (!play.active) {
       $('#keyNow').textContent = midiName(state.start);
       $('#keyProg').textContent = '';
@@ -513,6 +729,20 @@
   });
   $('#followToggle').addEventListener('change', function () {
     state.follow = this.checked; saveState();
+  });
+  var rvT = $('#reverbToggle');
+  if (rvT) {
+    rvT.addEventListener('change', function () {
+      applyReverb(this.checked);
+      setStatus(this.checked ? '연습실 울림을 켰습니다. 소리가 부드럽게 이어집니다.' : '울림을 껐습니다. 마른 소리로 들립니다.');
+    });
+  }
+
+  /* 사람 목소리 시범 버튼 */
+  demoButtons().forEach(function (b) {
+    b.addEventListener('click', function () {
+      playDemo(b.getAttribute('data-gender'));
+    });
   });
 
   $('#startMinus').addEventListener('click', function () { setRange('start', -1); });
@@ -1108,6 +1338,7 @@
 
     if (state.top < state.start + 2) state.top = Math.min(88, state.start + 2);
     syncVoiceUI(); syncPatternUI(); syncOptionUI(); syncTargetUI();
+    syncDemoUI();
     renderPiano();
     refreshLog();
     $('#breathRing').style.strokeDashoffset = RING_C;
@@ -1128,5 +1359,13 @@
 
   init();
 
-  window.__vp = { get state() { return state; }, get play() { return play; }, get audio() { return audio; } };
+  window.__vp = {
+    get state() { return state; },
+    get play() { return play; },
+    get audio() { return audio; },
+    get demo() { return demo; },
+    playDemo: playDemo,
+    stopDemo: stopDemo,
+    playPiano: playPiano
+  };
 })();

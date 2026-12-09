@@ -5,7 +5,7 @@ CHROME = "/workspace/.cache/ms-playwright/chromium_headless_shell-1255/chrome-he
 JS = """
 () => {
   const vh = window.innerHeight, vw = document.documentElement.clientWidth;
-  const sels = ['#setupSummary','.key-now-box','#playBtn','#singStatus','#piano','#demoFemale','#demoMale','#pianoCaption','#demoHint'];
+  const sels = ['#setupSummary','.key-now-box','#playBtn','#singStatus','#piano','#bpmQuick','#pianoCaption'];
   const out = {scrollY: window.scrollY, vh, vw, docH: document.documentElement.scrollHeight, items: []};
   for (const s of sels) {
     const el = document.querySelector(s);
@@ -32,7 +32,7 @@ with sync_playwright() as p:
         pg.click("#coverStart")
         pg.wait_for_timeout(650)
         d = pg.evaluate(JS)
-        ok = d["scrollY"] == 0 and all((not i.get("hidden")) and i["bottom"] <= d["vh"] + 1 for i in d["items"] if i["s"] in ('#setupSummary', '.key-now-box', '#playBtn', '#piano', '#demoFemale', '#demoMale'))
+        ok = d["scrollY"] == 0 and all((not i.get("hidden")) and i["bottom"] <= d["vh"] + 1 for i in d["items"] if i["s"] in ('#setupSummary', '.key-now-box', '#playBtn', '#piano', '#bpmQuick'))
         print(f"--- {w}x{h} @{scale} ok={ok} docH={d['docH']}")
         for it in d["items"]:
             print("  ", it)

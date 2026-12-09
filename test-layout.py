@@ -53,7 +53,7 @@ errors = []
 FIRST_JS = r"""
 () => {
   const vh = window.innerHeight, vw = document.documentElement.clientWidth;
-  const sels = ['#setupSummary', '.key-now-box', '#playBtn', '#piano', '#demoFemale', '#demoMale'];
+  const sels = ['#setupSummary', '.key-now-box', '#playBtn', '#piano', '#bpmQuick'];
   const items = [];
   for (const s of sels) {
     const el = document.querySelector(s);
@@ -188,6 +188,41 @@ def run():
                     fails.append(f"{tag} practice first screen scrolled")
                 page.screenshot(path=f"{OUT}/{tag}-1-practice.png")
 
+                # 1-1. 첫 화면 빠르기 버튼 — 시범 버튼은 없어지고 그 자리에 들어왔는지
+                if page.query_selector("#demoFemale") or page.query_selector("#demoMale") or page.query_selector(".demo-btn"):
+                    fails.append(f"{tag} demo buttons still present")
+                bpm0 = page.evaluate("""() => {
+                  const box = document.querySelector('#bpmQuick');
+                  const r = box ? box.getBoundingClientRect() : null;
+                  return { exists: !!box, bottom: r ? Math.round(r.bottom) : -1, vh: window.innerHeight,
+                    labels: [...document.querySelectorAll('#bpmQuick .bpm-btn')].map(b => b.getAttribute('aria-label')),
+                    on: [...document.querySelectorAll('#bpmQuick .bpm-btn.is-on')].map(b => b.dataset.bpm) };
+                }""")
+                print(f"   빠르기 버튼: {bpm0}")
+                if not bpm0["exists"]:
+                    fails.append(f"{tag} bpm quick missing")
+                else:
+                    if bpm0["bottom"] > bpm0["vh"] + 1:
+                        fails.append(f"{tag} bpm quick below fold ({bpm0['bottom']}>{bpm0['vh']})")
+                    if bpm0["labels"] != ["느리게 60 BPM", "보통 80 BPM", "빠르게 100 BPM"]:
+                        fails.append(f"{tag} bpm labels {bpm0['labels']}")
+                    if bpm0["on"] != ["80"]:
+                        fails.append(f"{tag} bpm default on={bpm0['on']}")
+                page.click('#bpmQuick .bpm-btn[data-bpm="60"]')
+                page.wait_for_timeout(160)
+                b60 = page.evaluate("""() => ({ bpm: window.__vp.state.bpm,
+                  sum: document.querySelector('#sumSub').textContent,
+                  quick: [...document.querySelectorAll('#bpmQuick .bpm-btn.is-on')].map(b => b.dataset.bpm),
+                  setup: [...document.querySelectorAll('#singSetup .seg-btn[data-bpm].is-on')].map(b => b.dataset.bpm),
+                  saved: (JSON.parse(localStorage.getItem('vocalPractice.v1') || '{}').bpm) })""")
+                print(f"   빠르기 60 선택: {b60}")
+                if b60["bpm"] != 60 or "60 BPM" not in b60["sum"] or b60["quick"] != ["60"] or b60["setup"] != ["60"] or b60["saved"] != 60:
+                    fails.append(f"{tag} bpm quick 60 not synced")
+                page.click('#bpmQuick .bpm-btn[data-bpm="80"]')
+                page.wait_for_timeout(140)
+                if page.evaluate("() => window.__vp.state.bpm") != 80:
+                    fails.append(f"{tag} bpm quick 80 not restored")
+
                 # ⚙️ 설정 화면 열기
                 page.click("#openSetup")
                 page.wait_for_timeout(250)
@@ -204,12 +239,15 @@ def run():
                     page.click(f'.pattern[data-pattern="{pat}"]')
                     page.wait_for_timeout(60)
                 page.click('.seg-btn[data-mode="climb"]')
-                page.click('.seg-btn[data-bpm="100"]')
+                page.click('#singSetup .seg-btn[data-bpm="100"]')
                 page.click("#startPlus"); page.click("#topMinus")
                 sum_txt = (page.text_content("#setupSummary") or "").replace("\n", " ")
                 print(f"   설정 요약: {sum_txt!r}")
                 if "반음씩" not in sum_txt or "100 BPM" not in sum_txt:
                     fails.append(f"{tag} setup summary")
+                q100 = page.evaluate("() => [...document.querySelectorAll('#bpmQuick .bpm-btn.is-on')].map(b => b.dataset.bpm)")
+                if q100 != ["100"]:
+                    fails.append(f"{tag} setup bpm not shown on first screen ({q100})")
                 page.screenshot(path=f"{OUT}/{tag}-2b-setup-options.png")
 
                 # 🎹 바로 연습하기 → 연습 화면 복귀
@@ -323,59 +361,47 @@ def run():
                     page.click('.seg-btn[data-mode="climb"]')
                     page.click("#openPracticeBottom"); page.wait_for_timeout(200)
 
-                # 1-2. 사람 목소리 시범 (실제 <audio> 재생·진행 막대·상호 정지)
-                page.eval_on_selector(".practice-demo", "e => e.scrollIntoView({block:'center'})")
-                page.wait_for_timeout(200)
-                if not check(page, f"{tag} demo", results): fails.append(f"{tag} demo")
-                page.click("#demoFemale")
-                page.wait_for_timeout(1600)
-                d1 = page.evaluate("() => { const a = window.__vp.demo.el; return {playing: window.__vp.demo.playing, g: window.__vp.demo.gender, t: a ? a.currentTime : 0, dur: a ? a.duration : 0, paused: a ? a.paused : true, src: a ? a.currentSrc.split('/').pop() : ''}; }")
-                fillw = page.evaluate("() => parseFloat(document.querySelector('#demoFill').style.width || '0')")
-                stage_hidden = page.evaluate("() => document.querySelector('#demoStage').hidden")
-                print(f"   시범(여): {d1} bar={fillw}% stage={not stage_hidden}")
-                if not d1["playing"] or d1["paused"] or d1["t"] <= 0.4 or d1["dur"] < 5:
-                    fails.append(f"{tag} demo female audio")
-                if fillw < 5 or stage_hidden:
-                    fails.append(f"{tag} demo progress")
-                page.screenshot(path=f"{OUT}/{tag}-3b-demo-female.png")
-                # 남성 시범으로 바꾸면 여성은 멈추고 남성만 재생
-                page.click("#demoMale")
-                page.wait_for_timeout(900)
-                d2 = page.evaluate("() => { const a = window.__vp.demo.el; return {playing: window.__vp.demo.playing, g: window.__vp.demo.gender, t: a.currentTime, src: a.currentSrc.split('/').pop()}; }")
-                print(f"   시범(남): {d2}")
-                if not d2["playing"] or d2["g"] != "male" or d2["t"] <= 0:
-                    fails.append(f"{tag} demo male audio")
-                # 시범 재생 중 반주 시작 → 시범 정지
+                # 1-2. 반주 재생음·연습실 울림, 그리고 재생 중 빠르기 변경
                 page.click("#playBtn")
-                page.wait_for_timeout(600)
-                mix1 = page.evaluate("() => ({demo: window.__vp.demo.playing, play: window.__vp.play.active, paused: window.__vp.demo.el.paused})")
-                print(f"   반주 중: {mix1}")
-                if mix1["demo"] or not mix1["play"] or not mix1["paused"]:
-                    fails.append(f"{tag} demo/play overlap")
-                page.screenshot(path=f"{OUT}/{tag}-3c-play-with-reverb.png")
-                # 반주 재생 중 시범 누르면 반주 정지
-                page.click("#demoFemale")
                 page.wait_for_timeout(700)
-                mix2 = page.evaluate("() => ({demo: window.__vp.demo.playing, play: window.__vp.play.active, voices: window.__vp.audio.voices.length, wet: window.__vp.audio.wet.gain.value})")
-                print(f"   시범 중: {mix2}")
-                if not mix2["demo"] or mix2["play"] or mix2["voices"] != 0:
-                    fails.append(f"{tag} play/ demo overlap")
-                # 잔향 토글
-                wet_on = mix2["wet"]
+                rv0 = page.evaluate("() => ({active: window.__vp.play.active, voices: window.__vp.audio.voices.length, wet: window.__vp.audio.wet.gain.value, bpm: window.__vp.state.bpm})")
+                print(f"   반주 재생: {rv0}")
+                if not rv0["active"] or rv0["voices"] < 1:
+                    fails.append(f"{tag} playback for reverb")
+                wet_on = rv0["wet"]
                 page.evaluate("() => { const t = document.querySelector('#reverbToggle'); t.checked = false; t.dispatchEvent(new Event('change')); }")
-                page.wait_for_timeout(400)
+                page.wait_for_timeout(450)
                 wet_off = page.evaluate("() => window.__vp.audio.wet.gain.value")
                 page.evaluate("() => { const t = document.querySelector('#reverbToggle'); t.checked = true; t.dispatchEvent(new Event('change')); }")
-                page.wait_for_timeout(400)
+                page.wait_for_timeout(450)
                 wet_back = page.evaluate("() => window.__vp.audio.wet.gain.value")
                 print(f"   잔향 wet: {wet_on:.3f} -> off {wet_off:.3f} -> on {wet_back:.3f}")
                 if not (wet_on > 0.2 and wet_off < 0.001 and wet_back > 0.2):
                     fails.append(f"{tag} reverb toggle")
-                page.wait_for_timeout(1100)
-                page.click("#demoFemale")  # 같은 버튼 다시 누르면 정지
-                page.wait_for_timeout(400)
-                if page.evaluate("() => window.__vp.demo.playing"):
-                    fails.append(f"{tag} demo toggle stop")
+                page.screenshot(path=f"{OUT}/{tag}-3c-play-with-reverb.png")
+
+                # 재생 도중 첫 화면 빠르기 버튼 → 반주 정지 + 안내, 설정·요약도 같이 바뀜
+                page.click('#bpmQuick .bpm-btn[data-bpm="60"]')
+                page.wait_for_timeout(320)
+                mid = page.evaluate("""() => ({play: window.__vp.play.active, bpm: window.__vp.state.bpm,
+                  msg: document.querySelector('#singStatus').textContent,
+                  quick: [...document.querySelectorAll('#bpmQuick .bpm-btn.is-on')].map(b => b.dataset.bpm),
+                  setup: [...document.querySelectorAll('#singSetup .seg-btn[data-bpm].is-on')].map(b => b.dataset.bpm),
+                  pressed: document.querySelector('#playBtn').getAttribute('aria-pressed'),
+                  sum: document.querySelector('#sumSub').textContent})""")
+                print(f"   재생 중 빠르기 60: {mid}")
+                if mid["play"] or mid["pressed"] != "false" or mid["bpm"] != 60:
+                    fails.append(f"{tag} bpm change during playback did not stop")
+                if mid["quick"] != ["60"] or mid["setup"] != ["60"] or "60 BPM" not in mid["sum"]:
+                    fails.append(f"{tag} bpm sync while playing")
+                if "멈췄" not in mid["msg"]:
+                    fails.append(f"{tag} bpm change status message")
+                page.screenshot(path=f"{OUT}/{tag}-3d-bpm-quick.png")
+                page.click('#bpmQuick .bpm-btn[data-bpm="80"]')
+                page.wait_for_timeout(140)
+                if page.evaluate("() => window.__vp.state.bpm") != 80:
+                    fails.append(f"{tag} bpm back to 80")
+
 
                 # 2. 음정 확인 (가짜 마이크 = 440Hz)
                 page.click("#tab-pitch")
@@ -467,10 +493,12 @@ def run():
                 # 상태 저장 확인
                 page.reload(wait_until="networkidle")
                 page.wait_for_timeout(300)
-                saved = page.evaluate("() => ({voice: document.querySelector('.voice.is-on').dataset.voice, mode: document.querySelector('.seg-btn[data-mode].is-on').dataset.mode})")
+                saved = page.evaluate("() => ({voice: document.querySelector('.voice.is-on').dataset.voice, mode: document.querySelector('.seg-btn[data-mode].is-on').dataset.mode, bpm: window.__vp.state.bpm, quick: [...document.querySelectorAll('#bpmQuick .bpm-btn.is-on')].map(b => b.dataset.bpm)})")
                 print(f"   저장 상태: {saved}")
                 if saved.get("voice") != "soprano" or saved.get("mode") != "climb":
                     fails.append(f"{tag} persist")
+                if saved.get("bpm") != 80 or saved.get("quick") != ["80"]:
+                    fails.append(f"{tag} bpm persist {saved}")
 
                 ctx.close()
 

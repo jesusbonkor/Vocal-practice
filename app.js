@@ -91,7 +91,6 @@
       panels[k].hidden = (k !== name);
     });
     if (name !== 'sing') stopPlayback(true);
-    if (name !== 'sing') stopDemo();
     if (name === 'sing' && singView === 'setup') showSingView('practice');
     try { window.scrollTo(0, 0); } catch (e) {}
     if (name !== 'pitch' && mic.on) stopMic();
@@ -121,7 +120,6 @@
     var el = coverNode();
     if (!el) return;
     stopPlayback(true);
-    stopDemo();
     if (mic.on) stopMic();
     if (breath.active) stopBreath();
     stopRecIfNeeded(true);
@@ -497,7 +495,6 @@
     if (!ctx) { setStatus('이 브라우저에서는 소리를 낼 수 없어요. 다른 브라우저로 열어 주세요.', 'warn'); return; }
     /* 눌린 그 순간 동기적으로 잠금 해제 — 이 줄이 모바일에서 소리가 나게 하는 핵심입니다 */
     unlockAudio(ctx);
-    stopDemo();   /* 시범 음성과 겹치지 않게 */
     if (play.active) return;   /* 이미 재생 중이면 잠금 해제만 하고 끝 */
 
     play.active = true;
@@ -637,8 +634,8 @@
   }
 
   /* ── 살아 움직이는 음파 · 표정 ────────────────
-     ‘지금 키’ 카드 안에서 반주(예비 화음·재생)·시범에 맞춰 부드러운 파형이 흐르고,
-     캐릭터 표정이 준비/노래/듣기로 바뀝니다. 소리가 없을 때는 조용한 물결 한 장만. */
+     ‘지금 키’ 카드 안에서 반주(예비 화음·재생)에 맞춰 부드러운 파형이 흐르고,
+     캐릭터 표정이 준비/노래로 바뀝니다. 소리가 없을 때는 조용한 물결 한 장만. */
   var wave = { raf: 0, t0: 0, mode: 'idle', canvas: null };
   var calmMotion = false;
   try { calmMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) {}
@@ -677,7 +674,7 @@
     g.clearRect(0, 0, W, H);
 
     var mode = wave.mode;
-    var amp = mode === 'play' ? 0.36 : mode === 'demo' ? 0.28 : mode === 'pre' ? 0.2 : 0.1;
+    var amp = mode === 'play' ? 0.36 : mode === 'pre' ? 0.2 : 0.1;
     var speed = mode === 'idle' ? 0.4 : 1.9;
     var baseY = H * 0.52;
     var layers = [
@@ -716,152 +713,6 @@
       drawPitchTrace();
     }, 120);
   });
-
-  /* ── 사람 목소리 시범(녹음/AI 음성) ───────────
-     ※ 직접 녹음한 파일로 바꾸려면 DEMO_CLIPS 의 file 만 내 파일 경로로 바꾸면 됩니다. */
-  var DEMO_CLIPS = {
-    female: [
-      { file: 'demos/soprano-scale.mp3', sub: '소프라노 · ‘아~’ 5음 음계',
-        now: '‘아~’ 5음 음계 발성 — 듣고 같은 높이로 따라 해 보세요', patterns: ['scale', 'leap'] },
-      { file: 'demos/soprano-arp.mp3', sub: '소프라노 · ‘아~’ 아르페지오',
-        now: '‘아~’ 아르페지오 발성 — 듣고 같은 높이로 따라 해 보세요', patterns: ['arp'] }
-    ],
-    male: [
-      { file: 'demos/tenor-scale.mp3', sub: '테너 · ‘아~’ 5음 음계',
-        now: '‘아~’ 5음 음계 발성 — 듣고 같은 높이로 따라 해 보세요', patterns: ['scale', 'leap', 'arp'] },
-      { file: 'demos/tenor-hum.mp3', sub: '테너 · ‘음~’ 허밍',
-        now: '‘음~’ 허밍 공명 — 듣고 같은 느낌으로 따라 해 보세요', patterns: ['hum'] }
-    ]
-  };
-
-  var demo = { el: null, gender: null, clip: null, raf: null, playing: false };
-
-  function genderOfVoice(v) { return (v === 'soprano' || v === 'alto') ? 'female' : 'male'; }
-
-  function pickClip(gender) {
-    var list = DEMO_CLIPS[gender] || [];
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].patterns.indexOf(state.pattern) >= 0) return list[i];
-    }
-    return list[0];
-  }
-
-  function fmtTime(s) {
-    s = Math.max(0, Math.round(s || 0));
-    var m = Math.floor(s / 60), r = s % 60;
-    return m + ':' + (r < 10 ? '0' : '') + r;
-  }
-
-  function demoEl() {
-    if (!demo.el) {
-      var a = new Audio();
-      a.preload = 'auto';
-      a.addEventListener('ended', function () { stopDemo(); });
-      a.addEventListener('loadedmetadata', function () {
-        var tot = $('#demoTotal');
-        if (tot && isFinite(a.duration)) tot.textContent = fmtTime(a.duration);
-      });
-      a.addEventListener('error', function () {
-        stopDemo();
-        var h = $('#demoHint');
-        if (h) { h.textContent = '시범 음성을 불러오지 못했어요. 연결을 확인한 뒤 다시 눌러 주세요.'; h.classList.add('warn'); }
-      });
-      demo.el = a;
-    }
-    return demo.el;
-  }
-
-  function syncDemoUI() {
-    var f = $('#demoSubFemale'), m = $('#demoSubMale');
-    var cf = pickClip('female'), cm = pickClip('male');
-    if (f && cf) f.textContent = cf.sub;
-    if (m && cm) m.textContent = cm.sub;
-  }
-
-  function demoButtons() { return $$('.demo-btn'); }
-
-  function paintDemoButtons() {
-    demoButtons().forEach(function (b) {
-      var g = b.getAttribute('data-gender');
-      var on = demo.playing && demo.gender === g;
-      b.classList.toggle('is-on', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-      var mark = $('.demo-mark', b);
-      if (mark) mark.textContent = on ? '■' : '▶';
-    });
-  }
-
-  function tickDemo() {
-    if (!demo.playing) return;
-    var a = demo.el;
-    if (a) {
-      var d = a.duration;
-      if (isFinite(d) && d > 0) {
-        var pct = Math.min(100, (a.currentTime / d) * 100);
-        var fill = $('#demoFill'), bar = $('#demoBar'), tm = $('#demoTime'), tot = $('#demoTotal');
-        if (fill) fill.style.width = pct.toFixed(1) + '%';
-        if (bar) bar.setAttribute('aria-valuenow', String(Math.round(pct)));
-        if (tm) tm.textContent = fmtTime(a.currentTime);
-        if (tot) tot.textContent = fmtTime(d);
-      }
-    }
-    demo.raf = requestAnimationFrame(tickDemo);
-  }
-
-  function playDemo(gender) {
-    var clip = pickClip(gender);
-    if (!clip) return;
-    var a = demoEl();
-
-    /* 같은 시범을 다시 누르면 멈춤 */
-    if (demo.playing && demo.gender === gender) { stopDemo(); return; }
-
-    /* 반주와 겹치지 않게: 반주·음정 안내를 먼저 멈춥니다 */
-    if (play.active) stopPlayback(true);
-    if (audio.ctx && audio.ctx.state === 'running' && audio.voices.length) silenceAll(0.08);
-
-    demo.playing = true;
-    demo.gender = gender;
-    demo.clip = clip;
-
-    var stage = $('#demoStage');
-    if (stage) stage.hidden = false;
-    var kb = $('.key-now-box'); if (kb) kb.classList.add('demoing');
-    waveMode('demo');
-    var now = $('#demoNow');
-    if (now) now.textContent = clip.now;
-    var fill = $('#demoFill'); if (fill) fill.style.width = '0%';
-    var tm = $('#demoTime'); if (tm) tm.textContent = '0:00';
-    var tot = $('#demoTotal'); if (tot) tot.textContent = '0:00';
-    paintDemoButtons();
-
-    try { a.pause(); } catch (e) {}
-    a.src = clip.file;
-    a.volume = 0.95;
-    a.currentTime = 0;
-    var p = a.play();
-    if (p && p.catch) {
-      p.catch(function () {
-        stopDemo();
-        var h = $('#demoHint');
-        if (h) { h.textContent = '소리가 잠겨 있어요. 화면을 한 번 누른 뒤 다시 시도해 주세요.'; h.classList.add('warn'); }
-      });
-    }
-    if (demo.raf) cancelAnimationFrame(demo.raf);
-    demo.raf = requestAnimationFrame(tickDemo);
-  }
-
-  function stopDemo() {
-    demo.playing = false;
-    if (demo.raf) { cancelAnimationFrame(demo.raf); demo.raf = null; }
-    if (demo.el) { try { demo.el.pause(); demo.el.currentTime = 0; } catch (e) {} }
-    demo.gender = null;
-    var stage = $('#demoStage');
-    if (stage) stage.hidden = true;
-    var kb = $('.key-now-box'); if (kb) kb.classList.remove('demoing');
-    waveMode(play.active ? 'play' : 'idle');
-    paintDemoButtons();
-  }
 
   /* ── 피아노 건반 ──────────────────────────── */
   var pianoMidis = [];
@@ -960,7 +811,6 @@
     var v = VOICES[state.voice];
     $('#rangeText').textContent = v.name + ' 음역: ' + midiName(v.lo) + '(' + midiKo(v.lo) + ') ~ ' +
       midiName(v.hi) + '(' + midiKo(v.hi) + ') · 편한 음역으로 조절해도 됩니다.';
-    if (typeof syncDemoUI === 'function') syncDemoUI();
     syncSetupSummary();
   }
 
@@ -971,7 +821,6 @@
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     $('#patternHint').textContent = PATTERN_HINT[state.pattern];
-    if (typeof syncDemoUI === 'function') syncDemoUI();
     syncSetupSummary();
   }
 
@@ -1059,9 +908,14 @@
 
   $$('.seg-btn[data-bpm]').forEach(function (b) {
     b.addEventListener('click', function () {
-      if (play.active) stopPlayback(true);
-      state.bpm = parseInt(b.getAttribute('data-bpm'), 10);
+      var bp = parseInt(b.getAttribute('data-bpm'), 10);
+      var wasPlaying = play.active;
+      if (wasPlaying) stopPlayback(true);
+      state.bpm = bp;
       syncOptionUI(); saveState();
+      setStatus(wasPlaying
+        ? '빠르기를 ' + bp + ' BPM으로 바꿔 반주를 멈췄습니다. ▶ 시작을 다시 눌러 주세요.'
+        : '빠르기 ' + bp + ' BPM · ' + (bp === 60 ? '느리게' : bp === 100 ? '빠르게' : '보통') + ' 속도로 반주합니다.');
     });
   });
 
@@ -1082,13 +936,6 @@
       setStatus(this.checked ? '연습실 울림을 켰습니다. 소리가 부드럽게 이어집니다.' : '울림을 껐습니다. 마른 소리로 들립니다.');
     });
   }
-
-  /* 사람 목소리 시범 버튼 */
-  demoButtons().forEach(function (b) {
-    b.addEventListener('click', function () {
-      playDemo(b.getAttribute('data-gender'));
-    });
-  });
 
   $('#startMinus').addEventListener('click', function () { setRange('start', -1); });
   $('#startPlus').addEventListener('click', function () { setRange('start', 1); });
@@ -1120,7 +967,7 @@
 
   /* 휴대폰·인앱 브라우저 대비: 손가락이 닿는 순간(click보다 먼저) 오디오 잠금을 풀어 둡니다.
      click이 합성되어 제스처로 인정되지 않는 브라우저에서도 소리가 나도록. */
-  ['#playBtn', '#demoFemale', '#demoMale'].forEach(function (sel) {
+  ['#playBtn'].forEach(function (sel) {
     var el = $(sel);
     if (!el) return;
     ['pointerdown', 'touchstart'].forEach(function (type) {
@@ -1799,7 +1646,6 @@
 
     if (state.top < state.start + 2) state.top = Math.min(88, state.start + 2);
     syncVoiceUI(); syncPatternUI(); syncOptionUI(); syncTargetUI();
-    syncDemoUI();
     renderPiano();
     refreshLog();
     $('#breathRing').style.strokeDashoffset = RING_C;
@@ -1835,10 +1681,7 @@
     get state() { return state; },
     get play() { return play; },
     get audio() { return audio; },
-    get demo() { return demo; },
     get wave() { return wave; },
-    playDemo: playDemo,
-    stopDemo: stopDemo,
     playPiano: playPiano,
     showCover: showCover,
     hideCover: hideCover

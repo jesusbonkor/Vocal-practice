@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="성악 발성 연습">
-<link rel="stylesheet" href="styles.css?v=20261209b">
+<link rel="stylesheet" href="styles.css?v=20261209c">
 </head>
 <body class="tab-sing cover-open">
 
@@ -177,15 +177,6 @@
                 <ellipse cx="12" cy="27" rx="3.2" ry="2" fill="#ff9db4" opacity=".6"/>
                 <ellipse cx="36" cy="27" rx="3.2" ry="2" fill="#ff9db4" opacity=".6"/>
               </g>
-              <g class="fc-demo">
-                <path d="M11 24a13 13 0 0 1 26 0" fill="none" stroke="#7c5cd6" stroke-width="3" stroke-linecap="round"/>
-                <rect x="8.5" y="23" width="5" height="9" rx="2.5" fill="#7c5cd6"/>
-                <rect x="34.5" y="23" width="5" height="9" rx="2.5" fill="#7c5cd6"/>
-                <circle cx="18" cy="28" r="1.9" fill="#4b3559"/>
-                <circle cx="30" cy="28" r="1.9" fill="#4b3559"/>
-                <path d="M20 33q4 3.4 8 0" fill="none" stroke="#4b3559" stroke-width="2.2" stroke-linecap="round"/>
-                <path d="M38 8q5-2 6 3" fill="none" stroke="#f2a71b" stroke-width="2" stroke-linecap="round"/>
-              </g>
             </svg>
           </span>
         </div>
@@ -203,34 +194,18 @@
           <p class="hint piano-cap" id="pianoCaption">연주하는 음이 건반에 표시됩니다. 휴대폰은 소리를 켜 주세요.</p>
         </div>
 
-        <div class="practice-demo">
-          <div class="demo-btns demo-quick" role="group" aria-label="사람 목소리 시범 선택">
-            <button class="demo-btn demo-btn-quick" id="demoFemale" data-gender="female" aria-pressed="false">
-              <span class="demo-ico" aria-hidden="true">👩</span>
-              <span class="demo-body">
-                <span class="demo-name">여성 시범</span>
-                <span class="demo-sub" id="demoSubFemale">소프라노 · ‘아~’ 5음 음계</span>
-              </span>
-              <span class="demo-mark" aria-hidden="true">▶</span>
+        <div class="practice-bpm" id="bpmQuick">
+          <div class="seg bpm-seg" role="group" aria-label="빠르기 선택">
+            <button class="seg-btn bpm-btn" data-bpm="60" aria-pressed="false" aria-label="느리게 60 BPM">
+              <span class="bpm-word">느리게</span><span class="bpm-num">60</span>
             </button>
-            <button class="demo-btn demo-btn-quick" id="demoMale" data-gender="male" aria-pressed="false">
-              <span class="demo-ico" aria-hidden="true">👨</span>
-              <span class="demo-body">
-                <span class="demo-name">남성 시범</span>
-                <span class="demo-sub" id="demoSubMale">테너 · ‘아~’ 5음 음계</span>
-              </span>
-              <span class="demo-mark" aria-hidden="true">▶</span>
+            <button class="seg-btn bpm-btn is-on" data-bpm="80" aria-pressed="true" aria-label="보통 80 BPM">
+              <span class="bpm-word">보통</span><span class="bpm-num">80</span>
+            </button>
+            <button class="seg-btn bpm-btn" data-bpm="100" aria-pressed="false" aria-label="빠르게 100 BPM">
+              <span class="bpm-word">빠르게</span><span class="bpm-num">100</span>
             </button>
           </div>
-
-          <div class="demo-stage demo-stage-quick" id="demoStage" hidden>
-            <p class="demo-now" id="demoNow">‘아~’ 5음 음계 발성</p>
-            <div class="demo-bar" role="progressbar" aria-label="시범 진행" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="demoBar">
-              <span class="demo-fill" id="demoFill"></span>
-            </div>
-            <div class="demo-meta"><span id="demoTime">0:00</span><span id="demoTotal">0:10</span></div>
-          </div>
-          <p class="hint demo-note" id="demoHint">먼저 듣고 같은 모양으로 ‘아~’ 따라 불러 보세요.</p>
         </div>
       </div>
 
@@ -773,6 +748,6 @@
   </footer>
 </div>
 
-<script src="app.js?v=20261209b"></script>
+<script src="app.js?v=20261209c"></script>
 </body>
 </html>

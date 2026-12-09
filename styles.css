@@ -429,6 +429,89 @@ h1{font-family:var(--f-title);font-weight:700;font-size:clamp(1.55rem,6.4vw,1.95
 .foot p{font-size:.82rem;font-weight:700}
 .foot-sub{font-size:.72rem !important;font-weight:500 !important;margin-top:3px;line-height:1.5}
 
+/* ── 발성 반주: 연습 화면 / 연습 설정 ── */
+.panel-sing{display:flex;flex-direction:column;gap:10px}
+.sing-practice,.sing-setup{display:flex;flex-direction:column;gap:10px}
+.practice-bar{
+  display:flex;align-items:center;gap:10px;
+  padding:8px 11px;border-radius:14px;
+  background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);
+}
+.practice-sum{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.practice-sum b{font-size:.9rem;font-weight:800;color:var(--ink);letter-spacing:-.01em}
+.practice-sum span{font-size:.75rem;font-weight:600;color:var(--ink-3);letter-spacing:-.01em}
+.setup-open{
+  flex:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  min-height:44px;padding:8px 12px;border-radius:12px;
+  border:1.5px solid var(--line-2);background:var(--card-2);
+  font-size:.88rem;font-weight:800;color:var(--accent-2);letter-spacing:-.01em;
+}
+.setup-open:active{background:var(--accent-soft)}
+.sing-practice .key-now-box{margin-top:0;padding:9px 13px}
+.sing-practice .play-btn{margin-top:0}
+.sing-practice .status-compact{margin-top:0;font-size:.82rem;line-height:1.4}
+
+/* 예비 화음 · 준비 표시 */
+.pre-badge{
+  display:none;align-items:center;gap:5px;
+  padding:3px 9px;border-radius:999px;background:var(--accent);color:#fff;
+  font-size:.72rem;font-weight:800;line-height:1.5;letter-spacing:-.01em;white-space:nowrap;
+  animation:prePulse 1.1s ease-in-out infinite;
+}
+.pre-badge::before{content:"";width:6px;height:6px;border-radius:50%;background:#fff}
+.key-now-box.is-pre{border-style:solid;border-color:var(--accent);background:#fdf2ec}
+.key-now-box.is-pre .pre-badge{display:inline-flex}
+.key-now-box.is-pre .key-now{color:var(--accent)}
+@keyframes prePulse{0%,100%{opacity:1}50%{opacity:.58}}
+
+/* 연습 화면의 피아노·시범 (컴팩트) */
+.practice-piano{
+  padding:8px 9px 7px;border-radius:16px;background:var(--card);
+  border:1px solid var(--line);box-shadow:var(--shadow);
+}
+.practice-piano .piano{height:clamp(76px,15vh,114px)}
+.piano-cap{margin-top:5px;font-size:.72rem;line-height:1.4}
+.practice-demo{display:flex;flex-direction:column;gap:6px}
+.demo-quick{grid-template-columns:1fr 1fr;gap:8px;margin-top:0}
+.demo-btn-quick{min-height:52px;padding:7px 9px;gap:7px;border-radius:13px}
+.demo-btn-quick .demo-ico{font-size:1.2rem}
+.demo-btn-quick .demo-name{font-size:.92rem;font-weight:800}
+.demo-btn-quick .demo-sub{display:none}
+.demo-btn-quick .demo-mark{font-size:.8rem}
+.demo-stage-quick{margin-top:0;padding:9px 11px 8px}
+.demo-stage-quick .demo-now{font-size:1rem;margin-top:0}
+.practice-demo .demo-note{margin-top:0;font-size:.75rem;line-height:1.4}
+
+/* 연습 설정 화면 */
+.setup-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:0}
+.setup-h{display:flex;align-items:center;gap:7px;font-family:var(--f-title);font-size:1.15rem;font-weight:700;color:var(--ink);letter-spacing:-.01em}
+.setup-done{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:48px;padding:9px 15px;border-radius:13px;
+  background:var(--accent);color:#fff;font-size:.95rem;font-weight:800;letter-spacing:-.01em;
+  box-shadow:0 8px 16px -14px rgba(120,40,20,.9);
+}
+.setup-done:active{filter:brightness(.96)}
+.setup-done-wide{width:100%}
+.setup-note{margin-top:0;margin-bottom:4px;font-size:.8rem}
+.sing-setup .card{margin-bottom:0}
+.sing-setup .card,.setup-head{scroll-margin-top:90px}
+
+/* 화면이 짧거나 글자가 큰 경우(em 기준): 연습 화면이 한 화면에 꼭 들어오도록 압축 */
+@media (max-height:44em){
+  .sing-practice,.sing-setup{gap:8px}
+  .practice-bar{padding:6px 10px}
+  .sing-practice .key-now-box{padding:6px 12px}
+  .key-now{font-size:clamp(1.55rem,8.5vw,2.2rem)}
+  .sing-practice .play-btn{min-height:54px;font-size:1.02rem}
+  .sing-practice .status-compact{font-size:.74rem;line-height:1.35}
+  .practice-piano{padding:6px 8px 5px}
+  .practice-piano .piano{height:78px}
+  .piano-cap{display:none}
+  .practice-demo .demo-note{display:none}
+  .demo-btn-quick{min-height:46px}
+}
+
 /* 아주 좁은 화면: 탭 이름이 서로 붙지 않게 · 성대 3그림은 한 줄에 하나씩 */
 @media (max-width:399px){
   .tab-txt{font-size:.73rem}
@@ -439,6 +522,16 @@ h1{font-family:var(--f-title);font-weight:700;font-size:clamp(1.55rem,6.4vw,1.95
   .fig-row.three figcaption{font-size:.85rem}
   .fig-row.three figcaption b{font-size:.9rem}
   .intro-fig{width:62px;height:62px}
+}
+
+/* 연습 화면이 첫 화면에 들어오도록 좁은 폰에서는 머리말을 줄입니다 */
+@media (max-width:479px){
+  .wrap{padding-top:calc(10px + env(safe-area-inset-top))}
+  .top{padding:0 2px 8px}
+  .brand-mark{width:40px;height:40px}
+  body.tab-sing .lede{display:none}
+  body.tab-sing .eyebrow{font-size:.66rem}
+  .tabs{margin-bottom:10px}
 }
 
 /* 넓은 화면 */

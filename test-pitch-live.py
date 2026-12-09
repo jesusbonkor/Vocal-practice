@@ -92,7 +92,9 @@ with sync_playwright() as p:
     # 반주 따라가기: 발성 반주 탭에서 재생하면 목표음이 바뀐다
     pg.click("label.switch-row.compact")
     pg.click("#tab-sing")
+    pg.click("#openSetup"); pg.wait_for_timeout(200)
     pg.click('.seg-btn[data-mode="once"]')
+    pg.click("#openPracticeBottom"); pg.wait_for_timeout(200)
     pg.click("#playBtn")
     pg.wait_for_timeout(1200)
     pg.click("#tab-pitch")

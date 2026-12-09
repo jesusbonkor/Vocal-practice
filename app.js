@@ -77,6 +77,7 @@
   function showTab(name, focus) {
     if (!panels[name]) return;
     currentTab = name;
+    document.body.classList.toggle('tab-sing', name === 'sing');
     tabs.forEach(function (t) {
       var on = t.getAttribute('data-tab') === name;
       t.classList.toggle('is-on', on);
@@ -89,6 +90,8 @@
     });
     if (name !== 'sing') stopPlayback(true);
     if (name !== 'sing') stopDemo();
+    if (name === 'sing' && singView === 'setup') showSingView('practice');
+    try { window.scrollTo(0, 0); } catch (e) {}
     if (name !== 'pitch' && mic.on) stopMic();
     if (name !== 'breath' && breath.active) stopBreath();
     if (name !== 'breath') stopRecIfNeeded();
@@ -283,7 +286,11 @@
   }
 
   /* ── 반주 재생 ────────────────────────────── */
-  var play = { active: false, events: [], keys: [], startAt: 0, idx: 0, timer: null, raf: null, lastKey: null, lastMidiSet: '' };
+  var play = { active: false, pending: false, token: 0, events: [], keys: [], startAt: 0, idx: 0, timer: null, raf: null, lastKey: null, lastMidiSet: '' };
+
+  /* 예비 화음: 장3화음(근음·3음·5음)을 2박자 울리고, 1박자 숨 고른 뒤 첫 음으로 들어갑니다. */
+  var PRE_CHORD_BEATS = 1.8;    /* 화음이 울리는 길이(박) */
+  var PRE_BREATH_BEATS = 0.7;   /* 첫 음 전에 숨 고르는 여백(박) */
 
   function buildSequence() {
     var pat = PATTERNS[state.pattern];
@@ -298,13 +305,21 @@
 
     var events = [];
     var t = 0;
-    if (state.prelude) {
-      [0, 4, 7].forEach(function (d, i) {
-        events.push({ midi: state.start + d, t: t + i * 0.02, dur: step * 2.1, key: state.start, pre: true, keyIdx: -1 });
-      });
-      t += step * 2.3;
-    }
+    var chordDur = step * PRE_CHORD_BEATS;
+    var preSpan = step * (PRE_CHORD_BEATS + PRE_BREATH_BEATS);   /* 총 2.5박 */
+
     keys.forEach(function (key, ki) {
+      /* 첫 키 앞, 그리고 반음씩 오르내릴 때는 키가 바뀔 때마다 그 키의 예비 화음 */
+      if (state.prelude && (ki === 0 || state.mode === 'climb')) {
+        var preAt = t;
+        [0, 4, 7].forEach(function (d, i) {
+          events.push({
+            midi: key + d, t: preAt + i * 0.02, dur: chordDur,
+            key: key, pre: true, keyIdx: ki, until: preAt + preSpan
+          });
+        });
+        t = preAt + preSpan;
+      }
       var notes = pat.steps.map(function (d) { return key + MAJOR[d]; });
       notes.forEach(function (midi, ni) {
         var last = (ni === notes.length - 1);
@@ -314,36 +329,65 @@
       });
       if (state.mode === 'climb') t += step * 0.5;
     });
-    return { events: events, keys: keys, total: t };
+    return { events: events, keys: keys, total: t, step: step, prelude: !!state.prelude };
   }
 
   function fmtKey(m) { return midiName(m) + ' (' + midiKo(m) + ')'; }
 
+  /* 누른 즉시 화면이 반응하고, 휴대폰에서 AudioContext가 실제로 깨어난 다음에 소리를 겁니다. */
   function startPlayback() {
     var ctx = ensureAudio();
     if (!ctx) { setStatus('이 브라우저에서는 소리를 낼 수 없어요. 다른 브라우저로 열어 주세요.', 'warn'); return; }
-    if (ctx.state === 'suspended') ctx.resume();
     stopDemo();   /* 시범 음성과 겹치지 않게 */
+    if (play.active) return;
 
+    play.active = true;
+    play.pending = true;
+    play.token = (play.token || 0) + 1;
+    var token = play.token;
+
+    /* 버튼·상태를 먼저 바꿔 ‘눌렸다’는 것을 바로 보여 줍니다 */
+    var pb = $('#playBtn');
+    if (pb) { pb.classList.add('is-on'); pb.setAttribute('aria-pressed', 'true'); }
+    $('#playIco').textContent = '■';
+    $('#playLabel').textContent = '멈춤';
+    var kb = $('.key-now-box'); if (kb) kb.classList.add('playing');
+    setStatus('소리를 준비하는 중…');
+
+    var begin = function () {
+      if (!play.active || !play.pending || token !== play.token) return;
+      play.pending = false;
+      beginPlayback(ctx);
+    };
+
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+      var pr = null;
+      try { pr = ctx.resume(); } catch (e) { pr = null; }
+      if (pr && typeof pr.then === 'function') {
+        pr.then(begin, begin);
+        /* resume 응답이 늦어도 0.45초 뒤에는 시작합니다(이중 시작은 pending 검사로 막힘) */
+        setTimeout(begin, 450);
+      } else {
+        setTimeout(begin, 60);
+      }
+    } else {
+      begin();
+    }
+  }
+
+  function beginPlayback(ctx) {
     var seq = buildSequence();
     play.events = seq.events;
     play.keys = seq.keys;
     play.idx = 0;
-    play.startAt = ctx.currentTime + 0.18;
-    play.active = true;
+    play.startAt = ctx.currentTime + 0.12;
     play.lastKey = null;
     play.lastMidiSet = '';
 
-    $$('.play-btn')[0].classList.add('is-on');
-    var pb = $('#playBtn');
-    pb.setAttribute('aria-pressed', 'true');
-    $('#playIco').textContent = '■';
-    $('#playLabel').textContent = '멈춤';
-    $('.key-now-box').classList.add('playing');
-
     var vname = VOICES[state.voice].name;
     var how = state.mode === 'once' ? '한 번' : ('반음씩 ' + seq.keys.length + '개 키');
-    setStatus(vname + ' · ' + PATTERNS[state.pattern].name + ' · ' + state.bpm + ' BPM · ' + how);
+    setStatus(vname + ' · ' + PATTERNS[state.pattern].name + ' · ' + state.bpm + ' BPM · ' + how +
+      (seq.prelude ? ' · 예비 화음 뒤 시작' : ''));
     $('#keyNow').textContent = midiName(state.start);
     $('#keyProg').textContent = state.mode === 'climb' ? ('1 / ' + seq.keys.length) : '';
 
@@ -359,7 +403,7 @@
     var ahead = now + 0.35;
     while (play.idx < play.events.length && (play.startAt + play.events[play.idx].t) < ahead) {
       var e = play.events[play.idx];
-      if (play.startAt + e.t >= now - 0.2) playPiano(e.midi, play.startAt + e.t, e.dur, e.pre ? 0.7 : 0.95);
+      if (play.startAt + e.t >= now - 0.2) playPiano(e.midi, play.startAt + e.t, e.dur, e.pre ? 0.90 : 0.95);
       play.idx++;
     }
     if (play.idx >= play.events.length && now > play.startAt + (play.events.length ? play.events[play.events.length - 1].t + 1.2 : 0)) {
@@ -375,28 +419,34 @@
     var el = ctx.currentTime - play.startAt;
     var act = [];
     var curKey = null;
+    var preEv = null;
     for (var i = 0; i < play.events.length; i++) {
       var e = play.events[i];
       if (el >= e.t && el < e.t + e.dur) {
-        act.push(e.midi);
-        if (!e.pre) curKey = e;
+        act.push(e.midi);          /* 예비 화음 3음도 건반에 함께 점등 */
+        if (!e.pre && !curKey) curKey = e;
       }
+      /* 화음이 울린 뒤 숨 고르는 1박자까지 ‘예비 화음 · 준비’를 이어서 보여 줍니다 */
+      if (e.pre && el >= e.t - 0.08 && el < (e.until || e.t + e.dur)) preEv = e;
     }
     setPianoActive(act);
-    if (curKey) {
-      var label = midiName(curKey.key);
-      if (play.lastKey !== curKey.key) {
-        play.lastKey = curKey.key;
-        $('#keyNow').textContent = label;
-        if (state.mode === 'climb') $('#keyProg').textContent = (curKey.keyIdx + 1) + ' / ' + play.keys.length;
-        if (state.follow) setTarget(curKey.key);
-      }
+    var box = $('.key-now-box');
+    if (box) box.classList.toggle('is-pre', !!preEv);
+
+    var show = curKey || preEv;
+    if (show && play.lastKey !== show.key) {
+      play.lastKey = show.key;
+      $('#keyNow').textContent = midiName(show.key);
+      if (state.mode === 'climb') $('#keyProg').textContent = (show.keyIdx + 1) + ' / ' + play.keys.length;
+      if (state.follow) setTarget(show.key);
     }
     play.raf = requestAnimationFrame(highlightTick);
   }
 
   function stopPlayback(silent) {
     play.active = false;
+    play.pending = false;
+    play.token = (play.token || 0) + 1;
     if (play.timer) { clearInterval(play.timer); play.timer = null; }
     if (play.raf) { cancelAnimationFrame(play.raf); play.raf = null; }
     if (audio.ctx) silenceAll(0.15);
@@ -407,7 +457,7 @@
       $('#playIco').textContent = '▶';
       $('#playLabel').textContent = '발성 반주 시작';
     }
-    var kb = $('.key-now-box'); if (kb) kb.classList.remove('playing');
+    var kb = $('.key-now-box'); if (kb) { kb.classList.remove('playing'); kb.classList.remove('is-pre'); }
     setPianoActive([]);
     if (!silent) { /* 상태 문구는 호출한 쪽에서 */ }
   }
@@ -591,10 +641,11 @@
       html += '<div class="wkey" data-midi="' + wm + '">' + (lab ? '<span class="klabel">' + lab + '</span>' : '') + '</div>';
     });
     for (var k = 0; k < whites.length; k++) {
-      var next = k + 1 < whites.length ? whites[k + 1] : null;
-      if (next != null && next - whites[k] === 1) {
+      /* 흰건반 바로 오른쪽 반음이 검은건반이면(E·B 뒤) 그 경계에 그립니다 */
+      var bm = whites[k] + 1;
+      if ([1, 3, 6, 8, 10].indexOf(pc(bm)) >= 0 && pianoMidis.indexOf(bm) >= 0) {
         var left = (k + 1) * wPct - bW / 2;
-        html += '<div class="bkey" data-midi="' + next + '" style="left:' + left.toFixed(3) + '%;width:' + bW.toFixed(3) + '%"></div>';
+        html += '<div class="bkey" data-midi="' + bm + '" style="left:' + left.toFixed(3) + '%;width:' + bW.toFixed(3) + '%"></div>';
       }
     }
     host.innerHTML = html;
@@ -611,6 +662,40 @@
     });
   }
 
+  /* ── 연습 화면 ↔ 연습 설정 ───────────────── */
+  var singView = 'practice';
+
+  function showSingView(name) {
+    singView = (name === 'setup') ? 'setup' : 'practice';
+    var prac = $('#singPractice'), setup = $('#singSetup');
+    if (!prac || !setup) return;
+    if (singView === 'setup' && play.active) stopPlayback(true);
+    prac.hidden = singView === 'setup';
+    setup.hidden = singView !== 'setup';
+    var op = $('#openSetup');
+    if (op) op.setAttribute('aria-expanded', singView === 'setup' ? 'true' : 'false');
+    if (singView === 'setup') {
+      syncSetupSummary();
+      setStatus('성부·음역·패턴·빠르기를 고른 뒤 ‘🎹 바로 연습하기’를 누르세요.');
+    }
+    try { window.scrollTo(0, 0); } catch (e) {}
+    if (singView === 'practice') {
+      var pb = $('#playBtn');
+      if (pb) { try { pb.focus({ preventScroll: true }); } catch (e) { pb.focus(); } }
+    }
+  }
+
+  function syncSetupSummary() {
+    var main = $('#sumMain'), sub = $('#sumSub');
+    if (!main || !sub) return;
+    var v = VOICES[state.voice];
+    main.textContent = v.name + ' · ' + PATTERNS[state.pattern].name + ' · ' + state.bpm + ' BPM';
+    sub.textContent = midiName(state.start) + '~' + midiName(state.top) + ' · ' +
+      (state.mode === 'once' ? '한 번 재생' : '반음씩 오르내리기') +
+      (state.prelude ? ' · 예비 화음' : '') +
+      (state.reverb ? '' : ' · 울림 없음');
+  }
+
   /* ── UI 동기화 ────────────────────────────── */
   function syncVoiceUI() {
     $$('.voice').forEach(function (b) {
@@ -624,6 +709,7 @@
     $('#rangeText').textContent = v.name + ' 음역: ' + midiName(v.lo) + '(' + midiKo(v.lo) + ') ~ ' +
       midiName(v.hi) + '(' + midiKo(v.hi) + ') · 편한 음역으로 조절해도 됩니다.';
     if (typeof syncDemoUI === 'function') syncDemoUI();
+    syncSetupSummary();
   }
 
   function syncPatternUI() {
@@ -634,6 +720,7 @@
     });
     $('#patternHint').textContent = PATTERN_HINT[state.pattern];
     if (typeof syncDemoUI === 'function') syncDemoUI();
+    syncSetupSummary();
   }
 
   function syncOptionUI() {
@@ -655,6 +742,7 @@
       $('#keyNow').textContent = midiName(state.start);
       $('#keyProg').textContent = '';
     }
+    syncSetupSummary();
   }
 
   function syncTargetUI() {
@@ -725,7 +813,10 @@
   });
 
   $('#preludeToggle').addEventListener('change', function () {
-    state.prelude = this.checked; saveState();
+    state.prelude = this.checked; saveState(); syncSetupSummary();
+    setStatus(this.checked
+      ? '예비 화음 켬 · 시작 전과 키가 바뀔 때마다 장3화음을 들려준 뒤 1박자 쉬고 시작합니다.'
+      : '예비 화음 끔 · 바로 첫 음으로 시작합니다.');
   });
   $('#followToggle').addEventListener('change', function () {
     state.follow = this.checked; saveState();
@@ -734,6 +825,7 @@
   if (rvT) {
     rvT.addEventListener('change', function () {
       applyReverb(this.checked);
+      syncSetupSummary();
       setStatus(this.checked ? '연습실 울림을 켰습니다. 소리가 부드럽게 이어집니다.' : '울림을 껐습니다. 마른 소리로 들립니다.');
     });
   }
@@ -770,6 +862,19 @@
       setStatus('멈췄습니다. 이어서 하려면 다시 시작을 눌러 주세요.');
     } else {
       startPlayback();
+    }
+  });
+
+  /* 연습 화면 ↔ 연습 설정 전환 */
+  var opSetup = $('#openSetup');
+  if (opSetup) opSetup.addEventListener('click', function () { showSingView('setup'); });
+  ['#openPracticeTop', '#openPracticeBottom'].forEach(function (sel) {
+    var b = $(sel);
+    if (b) b.addEventListener('click', function () { showSingView('practice'); });
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && currentTab === 'sing' && singView === 'setup') {
+      showSingView('practice');
     }
   });
 
@@ -1354,7 +1459,8 @@
     });
 
     /* 처음 안내 */
-    setStatus('성부와 패턴을 고른 뒤 시작을 눌러 주세요.');
+    syncSetupSummary();
+    setStatus('⚙️ 설정에서 성부·패턴을 고른 뒤 ▶ 발성 반주 시작을 누르면 바로 예비 화음이 들립니다.');
   }
 
   init();

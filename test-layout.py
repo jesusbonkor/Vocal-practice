@@ -9,6 +9,8 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shots")
 os.makedirs(OUT, exist_ok=True)
 
 SIZES = [(320, 660), (360, 760), (390, 844)]
+if os.environ.get("ONLY"):
+    SIZES = [tuple(int(x) for x in os.environ["ONLY"].split("x"))]
 SCALES = [(1.0, "n"), (1.25, "f125")]
 
 OVERFLOW_JS = r"""
@@ -47,6 +49,56 @@ CLIP_JS = r"""
 """
 
 errors = []
+
+FIRST_JS = r"""
+() => {
+  const vh = window.innerHeight, vw = document.documentElement.clientWidth;
+  const sels = ['#setupSummary', '.key-now-box', '#playBtn', '#piano', '#demoFemale', '#demoMale'];
+  const items = [];
+  for (const s of sels) {
+    const el = document.querySelector(s);
+    if (!el) { items.push({s, missing: true}); continue; }
+    const r = el.getBoundingClientRect();
+    items.push({s, top: Math.round(r.top), bottom: Math.round(r.bottom), right: Math.round(r.right),
+                visible: r.width > 0 && r.height > 0});
+  }
+  return {scrollY: window.scrollY, vh, vw, items};
+}
+"""
+
+SEQ_JS = r"""
+() => {
+  const ev = window.__vp.play.events || [];
+  const pre = ev.filter(e => e.pre);
+  const notes = ev.filter(e => !e.pre);
+  const byKey = {};
+  pre.forEach(e => { (byKey[e.keyIdx] = byKey[e.keyIdx] || []).push(e); });
+  const groups = Object.keys(byKey).map(k => {
+    const g = byKey[k];
+    const t = Math.min(...g.map(e => e.t));
+    const fn = notes.find(f => f.keyIdx === +k);
+    return {keyIdx: +k, key: g[0].key, midis: g.map(e => e.midi),
+            t: +t.toFixed(4), dur: +g[0].dur.toFixed(4),
+            until: +g[0].until.toFixed(4), firstNoteT: fn ? +fn.t.toFixed(4) : null};
+  });
+  return {step: 60 / window.__vp.state.bpm, preCount: pre.length, groups,
+          noteCount: notes.length, keys: window.__vp.play.keys.slice(),
+          firstT: notes.length ? +Math.min(...notes.map(e => e.t)).toFixed(4) : null,
+          total: ev.length, prelude: !!window.__vp.state.prelude};
+}
+"""
+
+LIVE_JS = r"""
+() => ({
+  isPre: document.querySelector('.key-now-box').classList.contains('is-pre'),
+  badge: (() => { const b = document.querySelector('.pre-badge'); return b ? getComputedStyle(b).display !== 'none' : false; })(),
+  lit: document.querySelectorAll('.wkey.on,.bkey.on').length,
+  voices: window.__vp.audio.voices.length,
+  key: document.querySelector('#keyNow').textContent,
+  prog: document.querySelector('#keyProg').textContent,
+  ctx: window.__vp.audio.ctx.state
+})
+"""
 
 def attach(page, tag):
     page.on("pageerror", lambda e: errors.append(f"{tag} pageerror: {e}"))
@@ -88,10 +140,27 @@ def run():
                     page.wait_for_timeout(150)
                 page.wait_for_timeout(250)
 
-                # 1. 발성 반주
+                # 1. 발성 반주 — 첫 화면(연습 화면) 검수
                 if not check(page, f"{tag} sing", results): fails.append(f"{tag} sing")
-                page.screenshot(path=f"{OUT}/{tag}-1-sing.png", full_page=False)
-                page.screenshot(path=f"{OUT}/{tag}-1-sing-full.png", full_page=True)
+                first = page.evaluate(FIRST_JS)
+                print("   첫 화면: scrollY=" + str(first["scrollY"]) + " " + ", ".join(
+                    f"{i['s']}→{i.get('bottom')}" for i in first["items"]))
+                for it in first["items"]:
+                    if it.get("missing") or not it.get("visible"):
+                        fails.append(f"{tag} practice item missing {it['s']}")
+                    elif it["bottom"] > first["vh"] + 1 or it["right"] > first["vw"] + 1:
+                        fails.append(f"{tag} practice item below fold {it['s']} ({it['bottom']}>{first['vh']})")
+                if first["scrollY"] != 0:
+                    fails.append(f"{tag} practice first screen scrolled")
+                page.screenshot(path=f"{OUT}/{tag}-1-practice.png")
+
+                # ⚙️ 설정 화면 열기
+                page.click("#openSetup")
+                page.wait_for_timeout(250)
+                if page.evaluate("() => document.querySelector('#singSetup').hidden"):
+                    fails.append(f"{tag} setup did not open")
+                if not check(page, f"{tag} setup", results): fails.append(f"{tag} setup")
+                page.screenshot(path=f"{OUT}/{tag}-2-setup.png")
 
                 # 성부·패턴·옵션 전환
                 for v in ["alto", "tenor", "bass", "soprano"]:
@@ -103,44 +172,125 @@ def run():
                 page.click('.seg-btn[data-mode="climb"]')
                 page.click('.seg-btn[data-bpm="100"]')
                 page.click("#startPlus"); page.click("#topMinus")
-                assert page.text_content("#keyProg") == "" or True
-                page.screenshot(path=f"{OUT}/{tag}-2-sing-options.png")
+                sum_txt = (page.text_content("#setupSummary") or "").replace("\n", " ")
+                print(f"   설정 요약: {sum_txt!r}")
+                if "반음씩" not in sum_txt or "100 BPM" not in sum_txt:
+                    fails.append(f"{tag} setup summary")
+                page.screenshot(path=f"{OUT}/{tag}-2b-setup-options.png")
 
-                # 재생 (반음씩 오르내리기 · 100 BPM)
+                # 🎹 바로 연습하기 → 연습 화면 복귀
+                page.click("#openPracticeBottom")
+                page.wait_for_timeout(250)
+                if page.evaluate("() => document.querySelector('#singPractice').hidden"):
+                    fails.append(f"{tag} practice did not return")
+                page.screenshot(path=f"{OUT}/{tag}-2c-practice-ready.png")
+
+                # 재생 (반음씩 오르내리기 · 100 BPM) — 예비 화음 이벤트·타이밍
                 page.click("#playBtn")
-                page.wait_for_timeout(500)
+                page.evaluate("""() => {
+                  const a = window.__vp.audio;
+                  if (!a.ctx) return;
+                  const an = a.ctx.createAnalyser(); an.fftSize = 2048;
+                  a.master.connect(an); window.__an = an;
+                }""")
+                page.wait_for_timeout(520)
                 ctx_state = page.evaluate("() => window.__vp.audio.ctx.state")
                 t0 = page.evaluate("() => window.__vp.audio.ctx.currentTime")
-                page.wait_for_timeout(1200)
-                t1 = page.evaluate("() => window.__vp.audio.ctx.currentTime")
-                lit_seen = 0
+                live0 = page.evaluate(LIVE_JS)
+                rms = page.evaluate("""() => {
+                  const an = window.__an; if (!an) return -1;
+                  const b = new Float32Array(an.fftSize); an.getFloatTimeDomainData(b);
+                  let s = 0; for (let i = 0; i < b.length; i++) s += b[i] * b[i];
+                  return Math.sqrt(s / b.length);
+                }""")
+                seq = page.evaluate(SEQ_JS)
+                step = seq["step"]
+                print(f"   예비 화음 이벤트: keys={len(seq['keys'])} groups={len(seq['groups'])} pre={seq['preCount']} step={step:.2f}s")
+                print(f"   첫 예비 화음 상태: {live0} rms={rms:.4f}")
+                if rms < 0.002:
+                    fails.append(f"{tag} prelude silent (rms={rms:.4f})")
+                if ctx_state != "running" or live0["ctx"] != "running":
+                    fails.append(f"{tag} audio not running")
+                if not seq["prelude"] or seq["preCount"] != 3 * len(seq["keys"]):
+                    fails.append(f"{tag} prelude events per key ({seq['preCount']}/{3*len(seq['keys'])})")
+                if len(seq["groups"]) != len(seq["keys"]):
+                    fails.append(f"{tag} prelude groups != keys")
+                for g in seq["groups"]:
+                    if g["midis"] != [g["key"], g["key"] + 4, g["key"] + 7]:
+                        fails.append(f"{tag} prelude chord not major triad key={g['key']} {g['midis']}")
+                    if abs(g["dur"] - step * 1.8) > 0.02:
+                        fails.append(f"{tag} prelude dur {g['dur']} != {step*1.8:.3f}")
+                    if g["firstNoteT"] is None or abs((g["firstNoteT"] - g["t"]) - step * 2.5) > 0.02:
+                        fails.append(f"{tag} prelude->first note gap key={g['key']}")
+                print(f"   첫 키 화음 {seq['groups'][0]}")
+                if not live0["isPre"] or not live0["badge"]:
+                    fails.append(f"{tag} prelude badge not shown")
+                if live0["lit"] != 3:
+                    fails.append(f"{tag} prelude chord keys lit={live0['lit']} (expect 3)")
+                if live0["voices"] < 3:
+                    fails.append(f"{tag} prelude audio voices={live0['voices']}")
+                page.screenshot(path=f"{OUT}/{tag}-3-prelude-chord.png")
+
                 key1 = page.text_content("#keyNow")
-                key2 = key1
-                prog = page.text_content("#keyProg")
-                for _ in range(28):
-                    page.wait_for_timeout(300)
-                    key2 = page.text_content("#keyNow")
-                    lit_seen = max(lit_seen, page.evaluate("() => document.querySelectorAll('.wkey.on,.bkey.on').length"))
-                    if key2 != key1:
+                keys_seen, pre_keys = [key1], set()
+                lit_max = 0
+                for _ in range(70):
+                    page.wait_for_timeout(140)
+                    st = page.evaluate(LIVE_JS)
+                    if st["isPre"]:
+                        pre_keys.add(st["key"])
+                        lit_max = max(lit_max, st["lit"])
+                    if st["key"] not in keys_seen:
+                        keys_seen.append(st["key"])
+                    if len(keys_seen) >= 2 and len(pre_keys) >= 2:
                         break
+                t1 = page.evaluate("() => window.__vp.audio.ctx.currentTime")
+                prog = page.text_content("#keyProg")
                 playing = page.get_attribute("#playBtn", "aria-pressed")
-                print(f"   재생: ctx={ctx_state} time {t0:.2f}->{t1:.2f}, key {key1}->{key2}, prog={prog}, playing={playing}, lit={lit_seen}")
-                if ctx_state != "running" or t1 <= t0:
+                print(f"   재생: time {t0:.2f}->{t1:.2f}, keys={keys_seen}, prelude keys={sorted(pre_keys)}, lit={lit_max}, prog={prog}, playing={playing}")
+                if t1 <= t0:
                     fails.append(f"{tag} audio clock not running")
-                if key2 == key1:
+                if len(keys_seen) < 2:
                     fails.append(f"{tag} playback key did not advance")
+                if len(pre_keys) < 2:
+                    fails.append(f"{tag} no prelude on key change")
+                if lit_max != 3:
+                    fails.append(f"{tag} prelude chord lit={lit_max} on key change")
+                if "/" not in (prog or ""):
+                    fails.append(f"{tag} key progress label")
                 if playing != "true":
                     fails.append(f"{tag} playback state")
-                if lit_seen < 1:
-                    fails.append(f"{tag} piano highlight")
                 page.screenshot(path=f"{OUT}/{tag}-3-sing-playing.png")
                 page.click("#playBtn")  # 멈춤
                 page.wait_for_timeout(300)
                 if page.get_attribute("#playBtn", "aria-pressed") != "false":
                     fails.append(f"{tag} stop playback")
+                if page.evaluate("() => document.querySelector('.key-now-box').classList.contains('is-pre')"):
+                    fails.append(f"{tag} prelude badge stuck after stop")
+
+                # 예비 화음 스위치를 끈 경우: 화음 없이 바로 시작 (360px 한 곳만 자세히)
+                if tag == "360px-normal":
+                    page.click("#openSetup"); page.wait_for_timeout(150)
+                    page.evaluate("() => { const t = document.querySelector('#preludeToggle'); t.checked = false; t.dispatchEvent(new Event('change')); }")
+                    page.wait_for_timeout(100)
+                    page.click('.seg-btn[data-mode="once"]')
+                    page.click("#openPracticeBottom"); page.wait_for_timeout(200)
+                    page.click("#playBtn"); page.wait_for_timeout(500)
+                    seq2 = page.evaluate(SEQ_JS)
+                    print(f"   예비 화음 끔: pre={seq2['preCount']} firstT={seq2.get('firstT')} notes={seq2['noteCount']}")
+                    if seq2["preCount"] != 0:
+                        fails.append("360px-normal prelude off still has pre events")
+                    if seq2["noteCount"] < 5 or abs(seq2["firstT"] or 0) > 0.001:
+                        fails.append("360px-normal prelude off start offset")
+                    page.screenshot(path=f"{OUT}/{tag}-3b-prelude-off.png")
+                    page.click("#playBtn"); page.wait_for_timeout(250)
+                    page.click("#openSetup"); page.wait_for_timeout(120)
+                    page.evaluate("() => { const t = document.querySelector('#preludeToggle'); t.checked = true; t.dispatchEvent(new Event('change')); }")
+                    page.click('.seg-btn[data-mode="climb"]')
+                    page.click("#openPracticeBottom"); page.wait_for_timeout(200)
 
                 # 1-2. 사람 목소리 시범 (실제 <audio> 재생·진행 막대·상호 정지)
-                page.eval_on_selector(".demo-card", "e => e.scrollIntoView({block:'center'})")
+                page.eval_on_selector(".practice-demo", "e => e.scrollIntoView({block:'center'})")
                 page.wait_for_timeout(200)
                 if not check(page, f"{tag} demo", results): fails.append(f"{tag} demo")
                 page.click("#demoFemale")

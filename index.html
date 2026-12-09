@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="성악 발성 연습">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="tab-sing">
 <div class="wrap">
 
   <header class="top">
@@ -54,146 +54,25 @@
   <main id="main">
 
     <!-- ───────────── 1. 발성 반주 ───────────── -->
-    <section class="panel" id="panel-sing" role="tabpanel" aria-labelledby="tab-sing" tabindex="0">
+    <section class="panel panel-sing" id="panel-sing" role="tabpanel" aria-labelledby="tab-sing" tabindex="0">
 
-      <div class="card">
-        <h2 class="card-h"><span class="num">1</span>성부를 고르세요</h2>
-        <div class="voice-grid" role="group" aria-label="성부 선택">
-          <button class="voice is-on" data-voice="soprano" aria-pressed="true">
-            <span class="v-name">소프라노</span><span class="v-range">C4 – A5</span>
-          </button>
-          <button class="voice" data-voice="alto" aria-pressed="false">
-            <span class="v-name">알토</span><span class="v-range">G3 – E5</span>
-          </button>
-          <button class="voice" data-voice="tenor" aria-pressed="false">
-            <span class="v-name">테너</span><span class="v-range">C3 – A4</span>
-          </button>
-          <button class="voice" data-voice="bass" aria-pressed="false">
-            <span class="v-name">베이스</span><span class="v-range">F2 – D4</span>
+      <!-- ── 연습 화면: 스크롤 없이 한 화면에 ── -->
+      <div class="sing-practice" id="singPractice">
+
+        <div class="practice-bar">
+          <p class="practice-sum" id="setupSummary">
+            <b id="sumMain">소프라노 · 5음 음계 · 80 BPM</b>
+            <span id="sumSub">C4~A5 · 한 번 재생 · 예비 화음</span>
+          </p>
+          <button class="setup-open" id="openSetup" aria-controls="singSetup" aria-expanded="false">
+            <span aria-hidden="true">⚙️</span> 설정
           </button>
         </div>
-        <p class="hint" id="rangeText">소프라노 음역: C4(도) ~ A5(라) · 편한 음역으로 조절해도 됩니다.</p>
-      </div>
-
-      <div class="card">
-        <h2 class="card-h"><span class="num">2</span>시작음과 최고음</h2>
-        <div class="step-row">
-          <span class="step-label">시작음</span>
-          <div class="stepper">
-            <button class="sbtn" id="startMinus" aria-label="시작음 반음 내리기">−</button>
-            <output class="note-out" id="startName" aria-live="polite">C4</output>
-            <button class="sbtn" id="startPlus" aria-label="시작음 반음 올리기">＋</button>
-          </div>
-        </div>
-        <div class="step-row">
-          <span class="step-label">최고음</span>
-          <div class="stepper">
-            <button class="sbtn" id="topMinus" aria-label="최고음 반음 내리기">−</button>
-            <output class="note-out" id="topName" aria-live="polite">A5</output>
-            <button class="sbtn" id="topPlus" aria-label="최고음 반음 올리기">＋</button>
-          </div>
-        </div>
-        <div class="row-end">
-          <button class="mini-btn" id="rangeReset">성부 기본값으로</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2 class="card-h"><span class="num">3</span>발성 패턴</h2>
-        <div class="pattern-grid" role="group" aria-label="발성 패턴 선택">
-          <button class="pattern is-on" data-pattern="scale" aria-pressed="true">
-            <span class="p-ico" aria-hidden="true">
-              <svg viewBox="0 0 46 26"><g fill="#c08a34"><circle cx="6" cy="21" r="2.6"/><circle cx="14" cy="18" r="2.6"/><circle cx="22" cy="13" r="2.6"/><circle cx="30" cy="7" r="2.6"/><circle cx="38" cy="4" r="2.6"/></g><path d="M4 25h38" stroke="#d9c6ab" stroke-width="1.4" stroke-linecap="round"/></svg>
-            </span>
-            <span class="p-body"><span class="p-name">5음 음계</span><span class="p-seq">도 레 미 파 솔 파 미 레 도</span></span>
-          </button>
-          <button class="pattern" data-pattern="arp" aria-pressed="false">
-            <span class="p-ico" aria-hidden="true">
-              <svg viewBox="0 0 46 26"><path d="M6 20h8v-6h8V8h8V4h8" fill="none" stroke="#c08a34" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="6" cy="20" r="2.2" fill="#b4472e"/><circle cx="40" cy="4" r="2.2" fill="#b4472e"/></svg>
-            </span>
-            <span class="p-body"><span class="p-name">아르페지오</span><span class="p-seq">도 미 솔 도′ 솔 미 도</span></span>
-          </button>
-          <button class="pattern" data-pattern="leap" aria-pressed="false">
-            <span class="p-ico" aria-hidden="true">
-              <svg viewBox="0 0 46 26"><path d="M7 21c4-16 28-16 32 0" fill="none" stroke="#c08a34" stroke-width="2.2" stroke-linecap="round"/><circle cx="7" cy="21" r="2.4" fill="#b4472e"/><circle cx="39" cy="21" r="2.4" fill="#b4472e"/><path d="M23 4l0 8" stroke="#b4472e" stroke-width="1.6" stroke-dasharray="2 2"/></svg>
-            </span>
-            <span class="p-body"><span class="p-name">옥타브 도약</span><span class="p-seq">도 도′ 솔 미 도</span></span>
-          </button>
-          <button class="pattern" data-pattern="hum" aria-pressed="false">
-            <span class="p-ico" aria-hidden="true">
-              <svg viewBox="0 0 46 26"><path d="M12 13c0-3 4-5 11-5s11 2 11 5-4 5-11 5-11-2-11-5z" fill="#e79b93"/><path d="M15 13h16" stroke="#b4472e" stroke-width="1.6" stroke-linecap="round"/><path d="M4 9c2-2 4 2 6 0M4 17c2-2 4 2 6 0" stroke="#c08a34" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M36 9c2-2 4 2 6 0M36 17c2-2 4 2 6 0" stroke="#c08a34" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
-            </span>
-            <span class="p-body"><span class="p-name">허밍 · 립트릴</span><span class="p-seq">도 레 미 레 도</span></span>
-          </button>
-        </div>
-        <p class="hint" id="patternHint">입을 편하게 벌려 ‘아’로, 다섯 음을 또박또박 이어 봅니다.</p>
-      </div>
-
-      <div class="card demo-card">
-        <h2 class="card-h"><span class="num">4</span>사람 목소리 시범</h2>
-        <p class="hint" id="demoHint">먼저 귀로 듣고, 같은 모양으로 따라 불러 보세요. 고른 성부와 패턴에 맞는 시범이 나옵니다.</p>
-        <div class="demo-btns" role="group" aria-label="사람 목소리 시범 선택">
-          <button class="demo-btn" id="demoFemale" data-gender="female" aria-pressed="false">
-            <span class="demo-ico" aria-hidden="true">👩</span>
-            <span class="demo-body">
-              <span class="demo-name">여성 시범</span>
-              <span class="demo-sub" id="demoSubFemale">소프라노 · ‘아~’ 5음 음계</span>
-            </span>
-            <span class="demo-mark" aria-hidden="true">▶</span>
-          </button>
-          <button class="demo-btn" id="demoMale" data-gender="male" aria-pressed="false">
-            <span class="demo-ico" aria-hidden="true">👨</span>
-            <span class="demo-body">
-              <span class="demo-name">남성 시범</span>
-              <span class="demo-sub" id="demoSubMale">테너 · ‘아~’ 5음 음계</span>
-            </span>
-            <span class="demo-mark" aria-hidden="true">▶</span>
-          </button>
-        </div>
-
-        <div class="demo-stage" id="demoStage" hidden>
-          <p class="demo-now-label">지금 듣는 시범</p>
-          <p class="demo-now" id="demoNow">‘아~’ 5음 음계 발성</p>
-          <div class="demo-bar" role="progressbar" aria-labelledby="demoNow" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="demoBar">
-            <span class="demo-fill" id="demoFill"></span>
-          </div>
-          <div class="demo-meta"><span id="demoTime">0:00</span><span id="demoTotal">0:10</span></div>
-        </div>
-
-        <p class="hint demo-note">AI가 만든 시범 음성입니다. 선생님이 직접 녹음한 목소리로 바꿔 넣을 수 있습니다.</p>
-      </div>
-
-      <div class="card">
-        <h2 class="card-h"><span class="num">5</span>진행 방법</h2>
-
-        <p class="field-label">진행</p>
-        <div class="seg" role="group" aria-label="진행 방법">
-          <button class="seg-btn is-on" data-mode="once" aria-pressed="true">한 번 재생</button>
-          <button class="seg-btn" data-mode="climb" aria-pressed="false">반음씩 오르내리기</button>
-        </div>
-
-        <p class="field-label">빠르기</p>
-        <div class="seg" role="group" aria-label="빠르기">
-          <button class="seg-btn" data-bpm="60" aria-pressed="false">느리게 60</button>
-          <button class="seg-btn is-on" data-bpm="80" aria-pressed="true">보통 80</button>
-          <button class="seg-btn" data-bpm="100" aria-pressed="false">빠르게 100</button>
-        </div>
-
-        <label class="switch-row">
-          <input type="checkbox" id="preludeToggle" checked>
-          <span class="switch" aria-hidden="true"></span>
-          <span class="switch-txt">시작 전에 화음 예비음을 들려주기</span>
-        </label>
-
-        <label class="switch-row">
-          <input type="checkbox" id="reverbToggle" checked>
-          <span class="switch" aria-hidden="true"></span>
-          <span class="switch-txt">연습실 울림(잔향) 넣기</span>
-        </label>
 
         <div class="key-now-box">
           <span class="key-now-label">지금 키</span>
           <strong class="key-now" id="keyNow">C4</strong>
+          <span class="pre-badge" aria-hidden="true">예비 화음 · 준비</span>
           <span class="key-prog" id="keyProg"></span>
           <span class="eq" id="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         </div>
@@ -202,15 +81,158 @@
           <span class="play-ico" id="playIco" aria-hidden="true">▶</span>
           <span id="playLabel">발성 반주 시작</span>
         </button>
-        <p class="status" id="singStatus" aria-live="polite">성부와 패턴을 고른 뒤 시작을 눌러 주세요.</p>
+        <p class="status status-compact" id="singStatus" aria-live="polite">⚙️ 설정에서 성부·패턴을 고른 뒤 ▶ 발성 반주 시작을 누르세요.</p>
+
+        <div class="practice-piano">
+          <div class="piano-scroll">
+            <div class="piano" id="piano" aria-hidden="true"></div>
+          </div>
+          <p class="hint piano-cap" id="pianoCaption">연주하는 음이 건반에 표시됩니다. 휴대폰은 소리를 켜 주세요.</p>
+        </div>
+
+        <div class="practice-demo">
+          <div class="demo-btns demo-quick" role="group" aria-label="사람 목소리 시범 선택">
+            <button class="demo-btn demo-btn-quick" id="demoFemale" data-gender="female" aria-pressed="false">
+              <span class="demo-ico" aria-hidden="true">👩</span>
+              <span class="demo-body">
+                <span class="demo-name">여성 시범</span>
+                <span class="demo-sub" id="demoSubFemale">소프라노 · ‘아~’ 5음 음계</span>
+              </span>
+              <span class="demo-mark" aria-hidden="true">▶</span>
+            </button>
+            <button class="demo-btn demo-btn-quick" id="demoMale" data-gender="male" aria-pressed="false">
+              <span class="demo-ico" aria-hidden="true">👨</span>
+              <span class="demo-body">
+                <span class="demo-name">남성 시범</span>
+                <span class="demo-sub" id="demoSubMale">테너 · ‘아~’ 5음 음계</span>
+              </span>
+              <span class="demo-mark" aria-hidden="true">▶</span>
+            </button>
+          </div>
+
+          <div class="demo-stage demo-stage-quick" id="demoStage" hidden>
+            <p class="demo-now" id="demoNow">‘아~’ 5음 음계 발성</p>
+            <div class="demo-bar" role="progressbar" aria-label="시범 진행" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="demoBar">
+              <span class="demo-fill" id="demoFill"></span>
+            </div>
+            <div class="demo-meta"><span id="demoTime">0:00</span><span id="demoTotal">0:10</span></div>
+          </div>
+          <p class="hint demo-note" id="demoHint">먼저 듣고 같은 모양으로 ‘아~’ 따라 불러 보세요.</p>
+        </div>
       </div>
 
-      <div class="card piano-card">
-        <h2 class="card-h"><span class="num">♪</span>피아노 건반</h2>
-        <div class="piano-scroll">
-          <div class="piano" id="piano" aria-hidden="true"></div>
+      <!-- ── 연습 설정: ⚙️ 설정을 눌렀을 때만 열립니다 ── -->
+      <div class="sing-setup" id="singSetup" hidden>
+
+        <div class="setup-head">
+          <h2 class="setup-h"><span aria-hidden="true">⚙️</span> 연습 설정</h2>
+          <button class="setup-done" id="openPracticeTop">🎹 바로 연습하기</button>
         </div>
-        <p class="hint" id="pianoCaption">연주하는 음이 건반에 표시됩니다. 휴대폰은 소리를 켜 주세요.</p>
+
+        <div class="card">
+          <h2 class="card-h"><span class="num">1</span>성부를 고르세요</h2>
+          <div class="voice-grid" role="group" aria-label="성부 선택">
+            <button class="voice is-on" data-voice="soprano" aria-pressed="true">
+              <span class="v-name">소프라노</span><span class="v-range">C4 – A5</span>
+            </button>
+            <button class="voice" data-voice="alto" aria-pressed="false">
+              <span class="v-name">알토</span><span class="v-range">G3 – E5</span>
+            </button>
+            <button class="voice" data-voice="tenor" aria-pressed="false">
+              <span class="v-name">테너</span><span class="v-range">C3 – A4</span>
+            </button>
+            <button class="voice" data-voice="bass" aria-pressed="false">
+              <span class="v-name">베이스</span><span class="v-range">F2 – D4</span>
+            </button>
+          </div>
+          <p class="hint" id="rangeText">소프라노 음역: C4(도) ~ A5(라) · 편한 음역으로 조절해도 됩니다.</p>
+        </div>
+
+        <div class="card">
+          <h2 class="card-h"><span class="num">2</span>시작음과 최고음</h2>
+          <div class="step-row">
+            <span class="step-label">시작음</span>
+            <div class="stepper">
+              <button class="sbtn" id="startMinus" aria-label="시작음 반음 내리기">−</button>
+              <output class="note-out" id="startName" aria-live="polite">C4</output>
+              <button class="sbtn" id="startPlus" aria-label="시작음 반음 올리기">＋</button>
+            </div>
+          </div>
+          <div class="step-row">
+            <span class="step-label">최고음</span>
+            <div class="stepper">
+              <button class="sbtn" id="topMinus" aria-label="최고음 반음 내리기">−</button>
+              <output class="note-out" id="topName" aria-live="polite">A5</output>
+              <button class="sbtn" id="topPlus" aria-label="최고음 반음 올리기">＋</button>
+            </div>
+          </div>
+          <div class="row-end">
+            <button class="mini-btn" id="rangeReset">성부 기본값으로</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-h"><span class="num">3</span>발성 패턴</h2>
+          <div class="pattern-grid" role="group" aria-label="발성 패턴 선택">
+            <button class="pattern is-on" data-pattern="scale" aria-pressed="true">
+              <span class="p-ico" aria-hidden="true">
+                <svg viewBox="0 0 46 26"><g fill="#c08a34"><circle cx="6" cy="21" r="2.6"/><circle cx="14" cy="18" r="2.6"/><circle cx="22" cy="13" r="2.6"/><circle cx="30" cy="7" r="2.6"/><circle cx="38" cy="4" r="2.6"/></g><path d="M4 25h38" stroke="#d9c6ab" stroke-width="1.4" stroke-linecap="round"/></svg>
+              </span>
+              <span class="p-body"><span class="p-name">5음 음계</span><span class="p-seq">도 레 미 파 솔 파 미 레 도</span></span>
+            </button>
+            <button class="pattern" data-pattern="arp" aria-pressed="false">
+              <span class="p-ico" aria-hidden="true">
+                <svg viewBox="0 0 46 26"><path d="M6 20h8v-6h8V8h8V4h8" fill="none" stroke="#c08a34" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="6" cy="20" r="2.2" fill="#b4472e"/><circle cx="40" cy="4" r="2.2" fill="#b4472e"/></svg>
+              </span>
+              <span class="p-body"><span class="p-name">아르페지오</span><span class="p-seq">도 미 솔 도′ 솔 미 도</span></span>
+            </button>
+            <button class="pattern" data-pattern="leap" aria-pressed="false">
+              <span class="p-ico" aria-hidden="true">
+                <svg viewBox="0 0 46 26"><path d="M7 21c4-16 28-16 32 0" fill="none" stroke="#c08a34" stroke-width="2.2" stroke-linecap="round"/><circle cx="7" cy="21" r="2.4" fill="#b4472e"/><circle cx="39" cy="21" r="2.4" fill="#b4472e"/><path d="M23 4l0 8" stroke="#b4472e" stroke-width="1.6" stroke-dasharray="2 2"/></svg>
+              </span>
+              <span class="p-body"><span class="p-name">옥타브 도약</span><span class="p-seq">도 도′ 솔 미 도</span></span>
+            </button>
+            <button class="pattern" data-pattern="hum" aria-pressed="false">
+              <span class="p-ico" aria-hidden="true">
+                <svg viewBox="0 0 46 26"><path d="M12 13c0-3 4-5 11-5s11 2 11 5-4 5-11 5-11-2-11-5z" fill="#e79b93"/><path d="M15 13h16" stroke="#b4472e" stroke-width="1.6" stroke-linecap="round"/><path d="M4 9c2-2 4 2 6 0M4 17c2-2 4 2 6 0" stroke="#c08a34" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M36 9c2-2 4 2 6 0M36 17c2-2 4 2 6 0" stroke="#c08a34" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+              </span>
+              <span class="p-body"><span class="p-name">허밍 · 립트릴</span><span class="p-seq">도 레 미 레 도</span></span>
+            </button>
+          </div>
+          <p class="hint" id="patternHint">입을 편하게 벌려 ‘아’로, 다섯 음을 또박또박 이어 봅니다.</p>
+        </div>
+
+        <div class="card">
+          <h2 class="card-h"><span class="num">4</span>진행·빠르기·소리</h2>
+
+          <p class="field-label">진행</p>
+          <div class="seg" role="group" aria-label="진행 방법">
+            <button class="seg-btn is-on" data-mode="once" aria-pressed="true">한 번 재생</button>
+            <button class="seg-btn" data-mode="climb" aria-pressed="false">반음씩 오르내리기</button>
+          </div>
+
+          <p class="field-label">빠르기</p>
+          <div class="seg" role="group" aria-label="빠르기">
+            <button class="seg-btn" data-bpm="60" aria-pressed="false">느리게 60</button>
+            <button class="seg-btn is-on" data-bpm="80" aria-pressed="true">보통 80</button>
+            <button class="seg-btn" data-bpm="100" aria-pressed="false">빠르게 100</button>
+          </div>
+
+          <label class="switch-row">
+            <input type="checkbox" id="preludeToggle" checked>
+            <span class="switch" aria-hidden="true"></span>
+            <span class="switch-txt">시작 전·키가 바뀔 때 화음 예비음을 들려주기</span>
+          </label>
+
+          <label class="switch-row">
+            <input type="checkbox" id="reverbToggle" checked>
+            <span class="switch" aria-hidden="true"></span>
+            <span class="switch-txt">연습실 울림(잔향) 넣기</span>
+          </label>
+        </div>
+
+        <button class="setup-done setup-done-wide" id="openPracticeBottom">🎹 바로 연습하기</button>
+        <p class="hint setup-note">설정을 바꾸면 ‘지금 키’와 아래 요약이 바로 바뀝니다. 연습 화면으로 돌아가 ▶ 발성 반주 시작을 누르세요.</p>
       </div>
     </section>
 

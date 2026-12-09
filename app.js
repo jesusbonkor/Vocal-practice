@@ -190,10 +190,37 @@
   }
 
   /* ── 오디오 엔진 ──────────────────────────── */
-  var audio = { ctx: null, master: null, voices: [], pre: null, conv: null, wet: null, dry: null };
+  var audio = { ctx: null, master: null, voices: [], pre: null, conv: null, wet: null, dry: null, comp: null, makeup: null, out: null };
 
   var REVERB_MIX = 0.5;   /* 젖은 소리(잔향) 비율 — 연습실처럼 잔잔하게 울리도록 */
   var REVERB_SECONDS = 2.9;
+
+  /* ── 음량 설계 ────────────────────────────────
+     휴대폰 스피커는 작아서 신호를 그냥 키우면 화음이 겹칠 때 찌그러지기 쉽습니다.
+     그래서 ①합산 버스를 키우고 ②겹치는 순간만 살짝 눌러 주는 약한 컴프레서를 두고
+     ③그 뒤에서 한 번에 크게 올린 뒤(makeup) ④0.95 천장의 부드러운 클리퍼로 마무리합니다.
+     이러면 작은 스피커에서도 3~4배 또렷하게 들리고, 피크는 0.95를 넘지 않습니다. */
+  var LVL = {
+    master: 1.0,     /* 합산 버스 게인 */
+    dry: 0.95,       /* 마른 소리(직접음) */
+    makeup: 4.8,     /* 컴프레서 뒤 보정 게인 — 들리는 크기의 대부분 */
+    ceiling: 0.95,   /* 출력 천장 — 이 위로는 절대 올라가지 않음 */
+    clipKnee: 0.85,  /* 이 아래는 손대지 않고 그대로 통과 */
+    clipMax: 2.0,    /* 클리퍼가 받아 주는 최대 진폭 */
+    comp: { threshold: -9, knee: 14, ratio: 2.6, attack: 0.004, release: 0.24 }
+  };
+
+  /* knee 아래는 완전히 그대로, 위쪽만 천장(0.95)으로 부드럽게 말아 올리는 곡선 */
+  function makeClipCurve(maxIn, knee, ceiling) {
+    var n = 8192, curve = new Float32Array(n);
+    for (var i = 0; i < n; i++) {
+      var x = (i / (n - 1)) * 2 - 1;
+      var a = Math.abs(x) * maxIn;
+      var y = a <= knee ? a : knee + (ceiling - knee) * (1 - Math.exp(-(a - knee) / (ceiling - knee)));
+      curve[i] = x < 0 ? -y : y;
+    }
+    return curve;
+  }
 
   /* 연습실 임펄스 응답: 이른 반사음 + 시간이 갈수록 어두워지는 잔향 꼬리 */
   function makeImpulse(ctx, seconds, decay) {
@@ -240,14 +267,16 @@
     var Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
     var ctx = new Ctx();
-    var master = ctx.createGain(); master.gain.value = 0.82;
+    var master = ctx.createGain(); master.gain.value = LVL.master;
     var comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -20; comp.knee.value = 24; comp.ratio.value = 3.2;
-    comp.attack.value = 0.005; comp.release.value = 0.3;
-    comp.connect(ctx.destination);
+    comp.threshold.value = LVL.comp.threshold;
+    comp.knee.value = LVL.comp.knee;
+    comp.ratio.value = LVL.comp.ratio;
+    comp.attack.value = LVL.comp.attack;
+    comp.release.value = LVL.comp.release;
 
     /* 마른 소리(직접음) */
-    var dry = ctx.createGain(); dry.gain.value = 0.9;
+    var dry = ctx.createGain(); dry.gain.value = LVL.dry;
     master.connect(dry); dry.connect(comp);
 
     /* 잔향: 프리딜레이 → 콤볼버 → 저역·고역 정리 → 젖은 소리 */
@@ -260,7 +289,24 @@
     master.connect(pre); pre.connect(conv);
     conv.connect(wetHP); wetHP.connect(wetLP); wetLP.connect(wet); wet.connect(comp);
 
-    audio.ctx = ctx; audio.master = master; audio.dry = dry; audio.pre = pre; audio.conv = conv; audio.wet = wet; audio.comp = comp;
+    /* ── 컴프레서 뒤: 보정 게인 → 휴대폰 스피커용 결 → 천장 클리퍼 → 출력 ──
+       작은 스피커는 저역을 거의 못 내고 중고역만 들리므로, 55Hz 아래를 덜어
+       남는 힘을 중고역에 주고, 2.6kHz를 살짝 들어 또렷하게 만듭니다. */
+    var makeup = ctx.createGain(); makeup.gain.value = LVL.makeup;
+    comp.connect(makeup);
+
+    var hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 55; hp.Q.value = 0.7;
+    var air = ctx.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 2600; air.gain.value = 2.2;
+    makeup.connect(hp); hp.connect(air);
+
+    var preClip = ctx.createGain(); preClip.gain.value = 1 / LVL.clipMax;
+    var clip = ctx.createWaveShaper();
+    try { clip.curve = makeClipCurve(LVL.clipMax, LVL.clipKnee, LVL.ceiling); } catch (e) {}
+    clip.oversample = 'none';
+    air.connect(preClip); preClip.connect(clip); clip.connect(ctx.destination);
+
+    audio.ctx = ctx; audio.master = master; audio.dry = dry; audio.pre = pre; audio.conv = conv;
+    audio.wet = wet; audio.comp = comp; audio.makeup = makeup; audio.out = clip;
     return ctx;
   }
 
@@ -382,7 +428,8 @@
     var old = audio.ctx;
     try { silenceAll(0.01); } catch (e) {}
     audio.ctx = null; audio.master = null; audio.dry = null; audio.pre = null;
-    audio.conv = null; audio.wet = null; audio.comp = null; audio.voices = [];
+    audio.conv = null; audio.wet = null; audio.comp = null; audio.makeup = null; audio.out = null;
+    audio.voices = [];
     wake.fresh = false;
     try { if (old && old.state !== 'closed') old.close(); } catch (e) {}
   }
@@ -952,7 +999,7 @@
   $('#targetPlus').addEventListener('click', function () { setTarget(state.target + 1); });
   $('#targetPlay').addEventListener('click', function () {
     unlockAudio(ensureAudio());   /* 누른 순간 잠금 해제 */
-    playPiano(state.target, audio.ctx ? audio.ctx.currentTime + 0.05 : 0, 1.3, 0.9);
+    playPiano(state.target, audio.ctx ? audio.ctx.currentTime + 0.05 : 0, 1.35, 1.15);
     markPractice('pitch');
   });
 
@@ -1684,6 +1731,7 @@
     get wave() { return wave; },
     playPiano: playPiano,
     showCover: showCover,
-    hideCover: hideCover
+    hideCover: hideCover,
+    get lvl() { return LVL; }
   };
 })();

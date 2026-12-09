@@ -95,6 +95,32 @@ STUCK_SHIM = r"""
 })();
 """
 
+# 첫 번째 AudioContext(prewarm)만 끝까지 잠긴 브라우저 흉내 (F 검사)
+FIRST_STUCK_SHIM = r"""
+(() => {
+  const OAC = window.AudioContext || window.webkitAudioContext;
+  if (!OAC) return;
+  let made = 0;
+  window.__made = () => made;
+  function Stuck() {
+    const inner = new OAC();
+    return new Proxy(inner, {
+      get(t, prop) {
+        if (prop === 'state') return 'suspended';
+        if (prop === 'currentTime') return 0;
+        if (prop === 'resume') return () => new Promise(() => {});
+        const v = t[prop];
+        return typeof v === 'function' ? v.bind(t) : v;
+      },
+      set(t, prop, val) { try { t[prop] = val; } catch (e) {} return true; }
+    });
+  }
+  function Ctx() { made++; return made === 1 ? Stuck() : new OAC(); }
+  window.AudioContext = Ctx;
+  window.webkitAudioContext = Ctx;
+})();
+"""
+
 RMS_JS = r"""
 () => {
   if (!window.__an) return -2;
@@ -261,6 +287,36 @@ def section_e(browser):
     ctx.close()
 
 
+def section_f(browser):
+    print("== F. 첫 컨텍스트가 끝까지 잠긴 브라우저: 한 번 더 누르면 새로 만들어 소리 ==")
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, locale="ko-KR")
+    ctx.add_init_script(FIRST_STUCK_SHIM)
+    page = ctx.new_page()
+    page.on("pageerror", lambda e: fails.append(f"F pageerror: {e}"))
+    page.goto(BASE, wait_until="networkidle")
+    page.wait_for_timeout(600)
+    page.tap("#playBtn")
+    page.wait_for_timeout(2600)
+    st = page.evaluate(STATE_JS)
+    print(f"   1번째 탭: active={st['active']} status={st['status']!r} made={page.evaluate('() => window.__made()')}")
+    ok(not st["active"] and "한 번 더" in (st["status"] or ""), "F 잠긴 컨텍스트에서 안내가 없음")
+    ok(page.evaluate("() => !window.__vp.audio.ctx"), "F 잠긴 컨텍스트를 버리지 않음")
+
+    page.tap("#playBtn")
+    page.wait_for_timeout(700)
+    ok(page.evaluate(AN_JS), "F 분석기를 붙이지 못함")
+    page.wait_for_timeout(400)
+    rms = page.evaluate(RMS_JS)
+    st = page.evaluate(STATE_JS)
+    made = page.evaluate("() => window.__made()")
+    print(f"   2번째 탭: rms={rms:.4f} ctx={st['ctx']} active={st['active']} made={made} key={st['key']}")
+    ok(made >= 2, f"F 새 컨텍스트를 만들지 않음 (made={made})")
+    ok(st["ctx"] == "running" and st["active"], "F 두 번째 탭에 재생이 시작되지 않음")
+    ok(rms > 0.002, f"F 두 번째 탭에 소리가 나지 않음 (rms={rms:.4f})")
+    page.screenshot(path=f"{OUT}/lock-F-recovered.png")
+    ctx.close()
+
+
 def run():
     with sync_playwright() as p:
         browser = p.chromium.launch(
@@ -270,6 +326,7 @@ def run():
         section_a(p, browser)
         section_b(browser)
         section_e(browser)
+        section_f(browser)
         browser.close()
 
     print("\n===== 결과 =====")

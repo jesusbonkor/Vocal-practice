@@ -56,8 +56,11 @@ LD_LIBRARY_PATH=/workspace/.chromium-libs/root/usr/lib/x86_64-linux-gnu \
 
 ```bash
 git push origin main
-gh api -X POST repos/jesusbonkor/Vocal-practice/pages -f source[branch]=main -f source[path]=/
 ```
+
+처음 배포할 때는 저장소 **Settings → Pages → Build and deployment**에서 Source를 `Deploy from a branch`, Branch를 `main`, 폴더를 `/(root)`로 저장하면 1~2분 뒤 아래 주소에 올라옵니다.
+
+<https://jesusbonkor.github.io/Vocal-practice/>
 
 ## 개인정보
 

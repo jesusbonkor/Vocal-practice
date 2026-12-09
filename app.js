@@ -546,15 +546,23 @@
   /* ── 음정 확인(마이크) ────────────────────── */
   var mic = { on: false, stream: null, ctx: null, analyser: null, buf: null, raf: null, hist: [], lastShow: 0, goodSince: 0, lastBurst: 0 };
 
-  var HELP_HTML = '<b>마이크를 켤 수 없어요.</b><ol>' +
-    '<li>주소창 왼쪽의 자물쇠(또는 ⓘ)를 눌러 <b>마이크</b>를 ‘허용’으로 바꿔 주세요.</li>' +
-    '<li>페이지를 새로 고친 뒤 다시 ‘마이크 켜기’를 눌러 주세요.</li>' +
-    '<li>아이폰은 <b>설정 → Safari → 마이크</b>에서 허용해야 합니다.</li>' +
-    '<li>마이크가 없어도 1번 발성 반주와 3번 호흡·녹음은 그대로 쓸 수 있어요.</li></ol>';
-
-  function showMicHelp(msg) {
+  function showMicHelp(msg, kind) {
     var h = $('#micHelp');
-    h.innerHTML = '<b>' + msg + '</b>' + HELP_HTML.replace('<b>마이크를 켤 수 없어요.</b>', '');
+    var body;
+    if (kind === 'notfound') {
+      body = '<ol><li>이어폰·헤드셋의 마이크가 꺼져 있지 않은지 확인해 주세요.</li>' +
+        '<li>통화·녹음 앱이 마이크를 쓰고 있으면 닫고 다시 ‘마이크 켜기’를 눌러 주세요.</li>' +
+        '<li>마이크가 없어도 1번 발성 반주와 3번 호흡·녹음은 그대로 쓸 수 있어요.</li></ol>';
+    } else if (kind === 'busy') {
+      body = '<ol><li>카메라·통화·녹음 앱을 모두 닫아 주세요.</li>' +
+        '<li>페이지를 새로 고친 뒤 다시 ‘마이크 켜기’를 눌러 주세요.</li></ol>';
+    } else {
+      body = '<ol><li>주소창 왼쪽의 자물쇠(또는 ⓘ)를 눌러 <b>마이크</b>를 ‘허용’으로 바꿔 주세요.</li>' +
+        '<li>페이지를 새로 고친 뒤 다시 ‘마이크 켜기’를 눌러 주세요.</li>' +
+        '<li>아이폰은 <b>설정 → Safari → 마이크</b>에서 허용해야 합니다.</li>' +
+        '<li>마이크가 없어도 1번 발성 반주와 3번 호흡·녹음은 그대로 쓸 수 있어요.</li></ol>';
+    }
+    h.innerHTML = '<b>' + msg + '</b>' + body;
     h.hidden = false;
   }
 
@@ -609,7 +617,7 @@
       if (name === 'NotAllowedError' || name === 'SecurityError') msg = '마이크 사용을 허용하지 않았어요.';
       else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') msg = '마이크를 찾지 못했어요.';
       else if (name === 'NotReadableError') msg = '다른 앱이 마이크를 쓰고 있어요. 그 앱을 닫고 다시 눌러 주세요.';
-      showMicHelp(msg);
+      showMicHelp(msg, name === 'NotFoundError' || name === 'DevicesNotFoundError' ? 'notfound' : (name === 'NotReadableError' ? 'busy' : 'denied'));
       setMicUI(false, '마이크 켜기', msg + ' 아래 안내를 따라 주세요.');
       var s = $('#micStatus'); s.className = 'status warn';
     }

@@ -677,6 +677,8 @@
     if (singView === 'setup') {
       syncSetupSummary();
       setStatus('성부·음역·패턴·빠르기를 고른 뒤 ‘🎹 바로 연습하기’를 누르세요.');
+      var h = $('.setup-h');
+      if (h) { try { h.focus({ preventScroll: true }); } catch (e) { h.focus(); } }
     }
     try { window.scrollTo(0, 0); } catch (e) {}
     if (singView === 'practice') {
